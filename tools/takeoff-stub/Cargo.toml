@@ -1,0 +1,17 @@
+[package]
+name = "takeoff-stub"
+version = "0.1.0"
+edition = "2021"
+description = "Deliberately naive take-off ('dum mängdning') for the Ahlsell AI Blueprint Hackathon: counts designation codes in drawing PDFs."
+publish = false
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+tempfile = "3"
+anyhow = "1"
+lopdf = "0.45"
+zip = { version = "2", default-features = false, features = ["deflate"] }
