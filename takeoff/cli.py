@@ -4,6 +4,7 @@
   takeoff run   <package_dir> [-o out]    run the pipeline, write bom.json (+ csv, erp json)
   takeoff eval  <package_dir>             score extraction vs ground truth
   takeoff serve [--port 8000]             start the review UI
+  takeoff map   <project_dir> [-o out]    catalog mapping on a real project pack (challenge 4)
 """
 
 from __future__ import annotations
@@ -54,6 +55,45 @@ def cmd_eval(args):
         print(json.dumps(s.model_dump(), indent=1))
 
 
+def cmd_map(args):
+    from .mapping import Catalog, evaluate, map_requirements
+    from .report import write_outputs
+    from .requirements import read_pts_sheets, read_room_description_types
+
+    project = Path(args.project)
+    reqs = []
+    if (project / "drawings").exists():
+        reqs += read_pts_sheets(project)
+    if (project / "rumsbeskrivning.pdf").exists():
+        reqs += read_room_description_types(project)
+    if not reqs:
+        sys.exit(f"no requirements found in {project}: expected A-46-4-*.pdf under drawings/ or a rumsbeskrivning.pdf")
+    if not args.all:
+        reqs = [r for r in reqs if r.in_scope]
+    catalog = Catalog()
+    print(f"[map] {project.name}: {len(reqs)} requirements, catalog of {len(catalog)} articles")
+    mappings = map_requirements(reqs, catalog)
+    if args.llm:
+        from .llm_rerank import rerank
+
+        n = rerank(mappings)
+        print(f"[llm] {n} paid calls")
+    ev = None
+    quote = project / "reference-quote.csv"
+    if quote.exists():
+        ev = evaluate(mappings, quote)
+        found = ev["codes_found_in_documents"]
+        print(f"[eval] {found} of the quote's {ev['quoted_codes']} codes were found in the documents; for {ev['hit_at_1']} of those the specialist's article is our first proposal, for {ev['hit_at_3']} it is within the first three")
+        if ev["not_in_documents"]:
+            print(f"[eval] not in the documents (quote refers to material outside the pack): {', '.join(ev['not_in_documents'])}")
+    counts = {}
+    for m in mappings:
+        counts[m.label] = counts.get(m.label, 0) + 1
+    print("[map] verdicts:", ", ".join(f"{k} {v}" for k, v in sorted(counts.items(), key=lambda kv: -kv[1])))
+    paths = write_outputs(mappings, args.out or project / "out", f"Catalog mapping: {project.name}", ev)
+    print("wrote", ", ".join(str(p) for p in paths.values()))
+
+
 def cmd_serve(args):
     import uvicorn
 
@@ -75,6 +115,12 @@ def main(argv=None):
     e.add_argument("package")
     e.add_argument("--offline", action="store_true")
     e.set_defaults(fn=cmd_eval)
+    m = sub.add_parser("map")
+    m.add_argument("project")
+    m.add_argument("-o", "--out")
+    m.add_argument("--all", action="store_true", help="also map codes outside the sakvaror scope")
+    m.add_argument("--llm", action="store_true", help="second opinion from a language model on unsure mappings (spends credit; asks first)")
+    m.set_defaults(fn=cmd_map)
     s = sub.add_parser("serve")
     s.add_argument("--host", default="127.0.0.1")
     s.add_argument("--port", type=int, default=8000)

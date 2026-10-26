@@ -5,3 +5,4 @@ __pycache__/
 data/packages/*/out/
 data/packages/uploaded*/
 .takeoff/
+project-*/out/
