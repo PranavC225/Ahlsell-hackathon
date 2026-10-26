@@ -1,10 +1,10 @@
 # QuoteProof API contract — schema 1.0
 
-Phase 1 implements only `engine.build_review(repo_root: pathlib.Path) -> dict` and
-`python3 -m quoteproof.engine`. HTTP, UI and persistence are future phases.
+Phase 3 implements `engine.build_review(repo_root: pathlib.Path) -> dict`, the local
+HTTP review desk, SQLite decisions/audit, and gated exports. Start with
+`python3 -m quoteproof`; see README.md for private-only use and checks.
 Run tests: `python3 -m unittest discover -s quoteproof/tests -v`.
-Python 3.9+ and installed Poppler `pdftotext` are required. No Python dependencies.
-A future full app using union annotations (`X | None`) must require Python 3.10+.
+Python 3.10+ and installed Poppler `pdftotext` are required. No Python dependencies.
 
 ## Review
 
@@ -55,7 +55,15 @@ Poppler raise `EvidenceError`; CLI prints a useful error to stderr and exits 1.
 No empty-success fallback. Fixed `ALLOWED_SOURCES` and `source_path` define source
 access; reject arbitrary paths and symlink escapes. Do not log document content on errors.
 
-## Future HTTP surface (frontend must use these exact endpoints)
+## HTTP surface
+
+Static GET routes are only `/`, `/index.html`, `/styles.css`, `/app.mjs` (JavaScript
+MIME); no favicon or directory serving. `GET /health` returns `{status:"ok"}` for
+listener readiness. Unsupported methods and invalid/duplicate query options return
+JSON errors. PUT requires application/json and a Content-Length at most 64KiB;
+unknown fields and duplicate JSON keys are rejected. Rationale is limited to 4000
+characters. Origin, when supplied on PUT, must exactly match http/https serving Host.
+No CORS headers are emitted.
 
 - `GET /api/review`: the review object above, with each item additionally containing
   `decision` (schema below or null), `status` (`pending`, `reviewed`, `stale`), and
@@ -86,6 +94,12 @@ Decision schema: `{item_id,quantity,unit,rationale,evidence_ids,fingerprint,upda
 `quantity` is a decimal string; `updated_at` is server-generated UTC ISO-8601.
 Audit entries: `{id,item_id,action,decision,created_at}` with monotonically increasing
 integer ID, action `decision_saved`, and a full immutable decision snapshot.
-Overwrites append history, never rewrite it. Future persistence must re-evaluate
-fingerprints before review/final export. No fake starter endpoints, Bluebeam
-integration, authentication or HTTP implementation is claimed in this phase.
+Overwrites append history, never rewrite it. Evidence is recomputed before review,
+PUT and every export. SQLite uses a connection per operation and an atomic upsert
+plus audit append. No audit editing/deleting API exists. No fake starter endpoints,
+Bluebeam integration or authentication is implemented. Final exports are reviewed
+snapshots, not independently verified article/measurement orders. Draft JSON includes
+mode, generated_at, disclaimer, unresolved_ids and the complete review/audit. CSV
+has one row per item with explicit decision quantity/unit (blank if unresolved),
+status, rationale, evidence IDs, full evidence JSON, fingerprint, mode, limitations
+and disclaimer. Formula-leading free-text CSV cells are apostrophe-prefixed.
