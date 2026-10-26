@@ -62,11 +62,17 @@ access; reject arbitrary paths and symlink escapes. Do not log document content 
   `audit` (array of that item's history entries). Pending means no decision;
   stale means stored fingerprint differs from current evidence; reviewed means a
   valid current decision. These are human review states, not measured accuracy.
-- `PUT /api/decisions/{item_id}`: JSON `{quantity,unit,rationale,evidence_ids}`.
+- `PUT /api/decisions/{item_id}`: JSON `{quantity,unit,rationale,evidence_ids,fingerprint}`. The required
+  fingerprint is the item's current evidence fingerprint from GET review, including
+  when explicitly re-reviewing a stale decision. A mismatch returns 409; reload the
+  current evidence and re-review before resubmitting.
   Return 200 with `{decision,status,audit}`. Validate item existence (404), exact
   nonnegative finite decimal string, unit membership, nonblank rationale, nonempty
   evidence ID array and all evidence IDs belonging to this item (400 for invalid
-  input). Opaque items are valid targets. Server supplies fingerprint and timestamp.
+  input, including missing/invalid fingerprint). Opaque items are valid targets.
+  Server validates the supplied fingerprint against current evidence and supplies
+  the decision timestamp. All HTTP errors use JSON `{error:string}`. Clients must
+  retain unsaved edits on validation, conflict, server, or network errors.
 - `GET /api/export?format=json|csv&mode=draft|final`: invalid options are 400.
   Final returns 409 if any item is unresolved or stale. Draft always identifies
   unresolved/stale items. Both preserve evidence provenance, limitations and human

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QuoteProof / Evidence review desk</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">QuoteProof</p>
+          <h1>Evidence review desk</h1>
+          <p class="lede">Know what needs a second look. Review customer claims, quote lines, and drawing mentions without collapsing them into a false total.</p>
+        </div>
+        <div id="summary-strip" class="summary-strip" aria-label="Review summary"></div>
+      </header>
+
+      <section class="toolbar" aria-label="Review controls">
+        <label class="search-wrap" for="search">Search items
+          <input id="search" type="search" placeholder="Search designation, title, note, room" autocomplete="off" />
+        </label>
+        <label class="filter-wrap" for="filter-mode">Filter
+          <select id="filter-mode">
+            <option value="all">All</option>
+            <option value="pending">Needs review</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="stale">Stale</option>
+          </select>
+        </label>
+        <div class="toolbar-actions">
+          <button data-export="json:draft" type="button">Draft JSON</button>
+          <button data-export="csv:draft" type="button">Draft CSV</button>
+          <button data-export="json:final" type="button">Reviewed export JSON</button>
+          <button data-export="csv:final" type="button">Reviewed export CSV</button>
+          <button id="retry-button" type="button" hidden>Retry load</button>
+        </div>
+      </section>
+
+      <p id="export-state"></p>
+      <p class="warning">Human review is not measured accuracy or verified article equivalence. Final exports require every item to be reviewed against current evidence.</p>
+      <section id="limitations" class="limitations" hidden></section>
+      <p id="feedback" class="feedback" role="status" hidden></p>
+      <div id="loading-state" class="loading" hidden>Loading review data…</div>
+      <p id="status-live" class="sr-only" aria-live="polite"></p>
+
+      <section class="workspace" id="app">
+        <aside class="sidebar" aria-label="Review items">
+          <div id="item-list" class="item-list" role="list"></div>
+        </aside>
+        <section id="detail" class="detail" aria-label="Selected item details"></section>
+      </section>
+    </main>
+  </body>
+</html>
