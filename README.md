@@ -1,3 +1,18 @@
+## QuoteProof prototype
+
+[QuoteProof local review desk](quoteproof/README.md): evidence comparison, human decisions,
+immutable audit history and gated draft/final exports. From the repository root:
+
+```sh
+python3 -m quoteproof
+bash scripts/check.sh
+```
+
+Open the printed local URL; Ctrl-C stops the app. Use private forwarding only.
+The separate unchanged starter regression is `bash tools/takeoff-stub/scripts/check.sh`.
+
+---
+
 # Ahlsell & Microsoft AI Blueprint Hackathon: kick-off pack
 
 *Topped up during the hack as more material arrives.*
