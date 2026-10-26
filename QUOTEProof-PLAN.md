@@ -86,3 +86,37 @@ not establish general model superiority.
   export gate, with unresolved work and assumptions visible.
 - Report achieved functionality separately from future work. A small local demo is
   not evidence of extraction accuracy gains or measured specialist time savings.
+
+## Delivery evidence (2026-10-26)
+
+Delivered on `feat/quoteproof-review-desk`, PR #1, without merging:
+
+| Gate | Result |
+|---|---|
+| Phase 1 | Pi Sol implemented the real-input evidence ledger; coordinator corrected equivalent-offer demand semantics through Pi |
+| Phase 2 | Pi Mini drafted the interface; coordinator rejected workflow defects and Pi Sol repaired them before the UI commit |
+| Phase 3 | Pi Sol implemented SQLite, HTTP, traceable snapshots, audit and export gates; coordinator required lifecycle/atomicity repairs |
+| Automated checks | 16 QuoteProof Python tests, 9 frontend tests, 22 unchanged starter tests; all passed, plus JavaScript/shell syntax checks |
+| Actual browser | Chromium smoke passed desktop/mobile, H1 5/4/10, rejected-save edit retention (409/500), persistence, dirty navigation, draft download and PDF source access |
+| Regression | Hospital remains 195 counted / 286 quoted, absolute error 103; no extraction improvement claimed |
+| Data safety | Browser checks use temporary review DBs; test source changes happen only in copied temporary datasets |
+
+Run `python3 -m quoteproof` from the repository root. See `quoteproof/README.md`
+and `quoteproof/CONTRACT.md`. No service is left running by validation.
+
+The default real review has 50 items. None has been bulk-approved for a demo.
+Final export success is tested on a synthetic fixture; real-project final exports
+correctly remain blocked without actual human review. All current human decisions
+remain assumptions accountable to a specialist, not verified procurement orders.
+
+The browser runner uses separately installed optional Playwright and Chromium;
+they are test tooling, not application dependencies. The coordinator used Playwright
+1.48.2 because the current release did not support this Codespace's Ubuntu 20 runtime.
+The earlier standalone model benchmark is not proof of general model capability:
+the cheap UI phase needed Sol repairs, and the coordinator verified those repairs.
+
+Remaining non-goals: automatic geometry/room extraction, article equivalence,
+Bluebeam round-trip, production authentication/multi-user deployment, and measured
+specialist time savings. The next product gate is a specialist trying the discrepancy
+workflow and comparing time/errors with their existing process, not adding more AI
+without evidence.
