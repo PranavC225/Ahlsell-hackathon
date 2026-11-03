@@ -89,9 +89,11 @@ SCHEMA = {
         "mounting": NULLSTR,
         "or_equivalent": {"type": "boolean"},
         "other_constraints": {"type": "array", "items": {"type": "string"}},
+        "catalog_names": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["product_type", "product_type_en", "brand", "designation", "article_numbers", "dimensions_mm",
-                 "material", "colour", "finish", "standards", "mounting", "or_equivalent", "other_constraints"],
+                 "material", "colour", "finish", "standards", "mounting", "or_equivalent", "other_constraints",
+                 "catalog_names"],
 }
 
 SYSTEM = """You read one line of a Swedish construction tender (room description, framework
@@ -110,6 +112,11 @@ Rules:
 - material, colour, finish: in Swedish, short (e.g. "rostfritt stål", "vit", "borstad").
 - or_equivalent: true if the text allows "eller likvärdig(t)" / "el likv".
 - other_constraints: short Swedish phrases for any other requirement (e.g. "med lås", "självhäftande", "2 krokar").
+- catalog_names: 3 short article names, in the UPPER CASE style of a Swedish wholesaler's
+  catalog, that a matching product could be listed under. Use the trade noun a catalog uses,
+  which often differs from the tender's functional phrase (e.g. "HÅLLARE FÖR ENGÅNGSHANDSKAR"
+  is sold as "HANDSKHÅLLARE"; "HÅLLARE FÖR PAPPERSMUGGAR" as "BÄGARDISPENSER"; "SKYDD MOT
+  VAGNAR PÅ VÄGG" as "AVVISARLIST"). Include brand/model/size words from the text when present.
 Only use what the text says. Do not guess article numbers."""
 
 
