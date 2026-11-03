@@ -5,7 +5,11 @@ python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js an
 python3 -m glassmap.app_server                             # http://127.0.0.1:8770/ui/
 ```
 
-Tabs (bottom nav):
+Design: Apple-style global top nav (bottom pill nav on narrow screens), big page titles, a scrollable
+"lineup" of picture tiles (rendered blueprint pages in `ui/img/`, product illustrations in `ui/icons.js`),
+grey "Explore …" sections, and a dark product hero on Impact.
+
+Tabs:
 - **Review**: the 76 tender lines with proposal, own-brand alternative, reason, attribute table, ETIM
   classes and confidence band. Accept / Reject / Pick are stored in `localStorage`; "Accept all green";
   "Export quote CSV" in the reference-quote columns.

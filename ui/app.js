@@ -10,7 +10,7 @@
     tab: 'review', selected: D.rows[0] && D.rows[0].id, q: '', band: 'all', project: 'all', evalOn: false,
     askLine: null, askModel: 'gpt-5.4-mini', thread: [], askBusy: false,
     noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', catQ: '', catOwn: false, catSrc: 'all',
-    reviewing: false, bpProject: null,
+    reviewing: false, bpProject: null, cat: 'all',
   };
   const $view = document.getElementById('view');
   const byId = Object.fromEntries(D.rows.map((r) => [r.id, r]));
@@ -99,6 +99,42 @@
   }
   const projName = (k) => (PROJECTS.find((p) => p.key === k) || { name: k }).name;
 
+  // Apple-style building blocks: big left-aligned page title, a horizontal "lineup" of picture tiles
+  const IC = window.GLASS_ICONS;
+  const catOf = {};
+  D.rows.forEach((r) => { catOf[r.id] = IC.categorise(r); });
+  const catName = (k) => (IC.cats.find((c) => c.key === k) || { name: k }).name;
+  function productArt(cat, cls) { return el('span', { class: 'product-art ' + (cls || ''), html: IC.svg(cat) }); }
+  function paperArt(src, cls) { return src ? el('span', { class: 'paper-art ' + (cls || '') }, el('img', { src, alt: '', loading: 'lazy' })) : productArt('other', cls); }
+  function pageTitle(title, sub) {
+    return el('header', { class: 'page-title' }, el('h1', {}, title), sub ? el('p', {}, sub) : null);
+  }
+  function lineup(items, label) {
+    const track = el('div', { class: 'lineup-track' }, items.map((it) => el('button', { type: 'button', class: 'lineup-item' + (it.active ? ' active' : ''), onclick: it.onclick, title: it.title || it.name },
+      el('span', { class: 'lineup-pic' }, it.pic), el('span', { class: 'lineup-name' }, it.name), it.tag ? el('span', { class: 'lineup-tag ' + (it.tagCls || '') }, it.tag) : null)));
+    const scroll = (d) => track.scrollBy({ left: d * track.clientWidth * 0.8, behavior: 'smooth' });
+    return el('nav', { class: 'lineup', 'aria-label': label || 'Choose' },
+      el('button', { type: 'button', class: 'lineup-arrow left', 'aria-label': 'Scroll left', onclick: () => scroll(-1) }, '‹'),
+      track,
+      el('button', { type: 'button', class: 'lineup-arrow right', 'aria-label': 'Scroll right', onclick: () => scroll(1) }, '›'));
+  }
+  function band2(title, ...kids) {   // full-width light-grey section like Apple's "Explore the lineup."
+    return el('section', { class: 'band-section' }, el('h2', { class: 'band-title' }, title), ...kids);
+  }
+  const projectThumb = (k) => (D.blueprints.find((p) => p.key === k) || {}).thumb;
+  function projectLineup(onPick, tagOf, activeKey) {
+    return lineup(PROJECTS.map((p) => ({ name: p.name, pic: paperArt(projectThumb(p.key)), tag: tagOf(p.key), active: activeKey === p.key, onclick: () => onPick(p.key) })), 'Projects');
+  }
+  function categoryLineup(onPick, rows, activeKey) {
+    const by = {};
+    rows.forEach((r) => { (by[catOf[r.id]] = by[catOf[r.id]] || []).push(r); });
+    return lineup(IC.cats.filter((c) => by[c.key]).map((c) => {
+      const ready = by[c.key].filter((r) => band(r) === 'green').length;
+      return { name: c.name, pic: productArt(c.key), active: activeKey === c.key, onclick: () => onPick(c.key),
+        tag: ready ? ready + ' ready' : by[c.key].length + (by[c.key].length === 1 ? ' line' : ' lines'), tagCls: ready ? 'new' : '' };
+    }), 'Product types');
+  }
+
   // ------------------------------------------------------------------ review
   function counts(project) {
     const c = { green: 0, amber: 0, red: 0 };
@@ -108,6 +144,7 @@
   function visibleRows() {
     const q = ui.q.trim().toLowerCase();
     return D.rows.filter((r) => (ui.band === 'all' || band(r) === ui.band) && (ui.project === 'all' || r.project === ui.project) &&
+      (!ui.cat || ui.cat === 'all' || catOf[r.id] === ui.cat) &&
       (!q || JSON.stringify([r.id, r.requirement_text, r.judge.article_no, r.parsed.brand, r.candidates.map((c) => c.name)]).toLowerCase().includes(q)));
   }
   function decide(r, action, no) {
@@ -135,31 +172,35 @@
   function reviewHome() {
     const c = counts('all');
     const reviewed = Object.keys(state).length;
-    const task = (b, ic) => el('button', { type: 'button', class: 'task task-' + b, onclick: () => startReview({ band: b, project: 'all' }) },
+    const task = (b, ic) => el('button', { type: 'button', class: 'task task-' + b, onclick: () => startReview({ band: b, project: 'all', cat: 'all' }) },
       el('span', { class: 'task-ico' }, icon(ic, 30)), el('span', { class: 'task-num' }, c[b]), el('span', { class: 'task-title' }, BAND_TEXT[b].label),
       el('span', { class: 'task-hint' }, BAND_TEXT[b].hint));
-    return el('div', { class: 'home' },
-      hero('layers', 'Review tender lines', 'Check the article we suggest for each line in a tender. Start with a project.'),
-      projectPicker((k) => startReview({ project: k, band: 'all' }), (k) => D.rows.filter((r) => r.project === k).length + ' lines'),
-      el('h2', { class: 'section-title' }, 'Or work by how sure we are'),
-      el('div', { class: 'tasks' }, task('green', 'check'), task('amber', 'eye'), task('red', 'hand')),
-      el('div', { class: 'steps' },
-        el('div', { class: 'step' }, el('b', {}, '1'), el('span', {}, 'Read what the document asks for.')),
-        el('div', { class: 'step' }, el('b', {}, '2'), el('span', {}, 'Look at the article we suggest and why.')),
-        el('div', { class: 'step' }, el('b', {}, '3'), el('span', {}, 'Accept it, choose another, or ask.'))),
-      el('div', { class: 'home-foot' }, el('span', { class: 'muted' }, reviewed + ' of ' + D.rows.length + ' lines reviewed in this browser'),
-        el('button', { class: 'btn', type: 'button', onclick: exportCsv }, 'Download quote (CSV)')));
+    return el('div', {},
+      pageTitle('Review', 'Check the article we suggest for each tender line.'),
+      projectLineup((k) => startReview({ project: k, band: 'all', cat: 'all' }), (k) => D.rows.filter((r) => r.project === k).length + ' lines'),
+      band2('Browse by product type.', categoryLineup((k) => startReview({ cat: k, project: 'all', band: 'all' }), D.rows)),
+      band2('Work by how sure we are.', el('div', { class: 'tasks' }, task('green', 'check'), task('amber', 'eye'), task('red', 'hand')),
+        el('div', { class: 'steps' },
+          el('div', { class: 'step' }, el('b', {}, '1'), el('span', {}, 'Read what the document asks for.')),
+          el('div', { class: 'step' }, el('b', {}, '2'), el('span', {}, 'Look at the article we suggest and why.')),
+          el('div', { class: 'step' }, el('b', {}, '3'), el('span', {}, 'Accept it, choose another, or ask.'))),
+        el('div', { class: 'home-foot' }, el('span', { class: 'muted' }, reviewed + ' of ' + D.rows.length + ' lines reviewed in this browser'),
+          el('button', { class: 'btn pill-outline', type: 'button', onclick: exportCsv }, 'Download quote (CSV)'))));
   }
   function reviewWorkspace() {
     const parts = ['Review', ui.project === 'all' ? 'All projects' : projName(ui.project)];
+    if (ui.cat && ui.cat !== 'all') parts.push(catName(ui.cat));
     if (ui.band !== 'all') parts.push(BAND_TEXT[ui.band].label);
-    const c = counts(ui.project);
+    const scope = D.rows.filter((r) => (ui.project === 'all' || r.project === ui.project) && (!ui.cat || ui.cat === 'all' || catOf[r.id] === ui.cat));
+    const c = { green: 0, amber: 0, red: 0 };
+    scope.forEach((r) => { c[band(r)]++; });
     const seg = (b, label) => el('button', { type: 'button', class: 'seg-btn' + (ui.band === b ? ' on' : ''), onclick: () => { ui.band = b; render(); } }, label);
     return el('div', {},
       crumb(parts, () => { ui.reviewing = false; render(); }),
       el('div', { class: 'bar-simple' },
-        el('div', { class: 'seg' }, seg('all', 'All'), seg('green', BAND_TEXT.green.short + ' · ' + c.green), seg('amber', BAND_TEXT.amber.short + ' · ' + c.amber), seg('red', BAND_TEXT.red.short + ' · ' + c.red)),
+        el('div', { class: 'seg' }, seg('all', 'All · ' + scope.length), seg('green', BAND_TEXT.green.short + ' · ' + c.green), seg('amber', BAND_TEXT.amber.short + ' · ' + c.amber), seg('red', BAND_TEXT.red.short + ' · ' + c.red)),
         el('input', { type: 'search', class: 'search-sm', value: ui.q, placeholder: 'Find a line', oninput: (e) => { ui.q = e.target.value; renderList(); } }),
+        ui.cat && ui.cat !== 'all' ? el('button', { type: 'button', class: 'chip-btn on', onclick: () => { ui.cat = 'all'; render(); } }, catName(ui.cat) + '  ×') : null,
         ui.band === 'green' ? el('button', { class: 'btn lime', type: 'button', onclick: acceptGreen }, 'Accept all ready lines') : null),
       el('div', { class: 'workspace' }, el('aside', { class: 'card list', id: 'list', 'aria-label': 'Tender lines' }), el('section', { class: 'card detail', id: 'detail' })));
   }
@@ -170,10 +211,12 @@
     box.replaceChildren(...(rows.length ? rows.map((r) => {
       const s = state[r.id];
       const c = cand(r, r.judge.article_no);
-      return el('button', { type: 'button', class: 'row' + (r.id === ui.selected ? ' selected' : ''), onclick: () => { ui.selected = r.id; renderList(); renderDetail(); } },
-        el('div', { class: 'row-top' }, el('span', { class: 'dot-band ' + band(r), title: BAND_TEXT[band(r)].label }), el('span', { class: 't' }, r.requirement_text.slice(0, 70) + (r.requirement_text.length > 70 ? '…' : ''))),
-        el('div', { class: 'm' }, c ? '→ ' + c.name : '→ ' + DECISION_TEXT[r.judge.decision]),
-        s ? el('span', { class: 'chip ' + s.action }, s.action === 'accepted' ? '✓ Accepted' : s.action === 'rejected' ? '✗ Rejected' : '✓ Chose ' + s.article_no) : null);
+      return el('button', { type: 'button', class: 'row row-pic' + (r.id === ui.selected ? ' selected' : ''), onclick: () => { ui.selected = r.id; renderList(); renderDetail(); } },
+        productArt(catOf[r.id], 'xs'),
+        el('div', {},
+          el('div', { class: 'row-top' }, el('span', { class: 'dot-band ' + band(r), title: BAND_TEXT[band(r)].label }), el('span', { class: 't' }, r.requirement_text.slice(0, 64) + (r.requirement_text.length > 64 ? '…' : ''))),
+          el('div', { class: 'm' }, c ? '→ ' + c.name : '→ ' + DECISION_TEXT[r.judge.decision]),
+          s ? el('span', { class: 'chip ' + s.action }, s.action === 'accepted' ? '✓ Accepted' : s.action === 'rejected' ? '✗ Rejected' : '✓ Chose ' + s.article_no) : null));
     }) : [el('p', { class: 'muted' }, 'No lines here.')]));
   }
   function renderDetail() {
@@ -186,24 +229,29 @@
     const docKind = r.source_doc.includes('rumsbeskrivning') ? 'Room description' : r.source_doc.includes('rambeskrivning') ? 'Framework specification' : 'Drawing';
     const ev = (role) => (j.evaluated || []).find((e) => e.role === role);
     const parts = Object.entries(r.confidence.parts || {}).map(([k, v]) => k.replace('_', ' ') + ' ' + (typeof v === 'number' ? (v >= 0 ? '+' : '') + v : v)).join(', ');
+    const href = pdfHref(r.source_doc, r.source_page);
     box.replaceChildren(...[
       el('div', { class: 'status ' + b }, el('span', { class: 'dot-band ' + b }), BAND_TEXT[b].label, el('span', { class: 'muted' }, ' · ' + BAND_TEXT[b].hint)),
-      el('section', { class: 'block' },
-        el('div', { class: 'block-label' }, 'What the document asks for'),
-        el('p', { class: 'ask-text' }, r.requirement_text),
-        el('p', { class: 'muted' }, docKind + ' · page ' + r.source_page + ' · ', el('a', { href: pdfHref(r.source_doc, r.source_page), target: '_blank', rel: 'noopener' }, 'Open the document ↗'))),
-      el('section', { class: 'block suggestion' },
-        el('div', { class: 'block-label' }, 'Our suggestion · ' + DECISION_TEXT[j.decision]),
-        chosen ? el('div', {}, el('p', { class: 'art-name' }, chosen.name, chosen.description ? el('span', { class: 'muted' }, ' · ' + chosen.description) : null),
-          el('p', { class: 'muted' }, 'Article ' + chosen.article_no + ' · unit ' + (chosen.unit || '–'), chosen.own_brand ? el('span', { class: 'own' }, ' · Ahlsell own brand') : null))
-          : el('p', { class: 'art-name' }, j.decision === 'special_order' ? 'This looks like a special-order item, not a stock article.' : 'We could not find a matching article.'),
-        el('p', {}, el('b', {}, 'Why: '), j.reasoning),
-        own ? el('div', { class: 'also' }, el('b', {}, 'Also consider (Ahlsell own brand): '), own.name + ' · ' + own.article_no) : null),
+      el('section', { class: 'block block-split' },
+        el('div', {},
+          el('div', { class: 'block-label' }, 'What the document asks for'),
+          el('p', { class: 'ask-text' }, r.requirement_text),
+          el('p', { class: 'muted' }, docKind + ' · page ' + r.source_page + ' · ', el('a', { href, target: '_blank', rel: 'noopener' }, 'Open the document ↗'))),
+        r.page_img ? el('a', { class: 'page-peek', href, target: '_blank', rel: 'noopener', title: 'Open page ' + r.source_page }, el('img', { src: r.page_img, alt: 'Page ' + r.source_page + ' of ' + r.source_doc, loading: 'lazy' })) : null),
+      el('section', { class: 'block suggestion block-split' },
+        el('div', {},
+          el('div', { class: 'block-label' }, 'Our suggestion · ' + DECISION_TEXT[j.decision]),
+          chosen ? el('div', {}, el('p', { class: 'art-name' }, chosen.name, chosen.description ? el('span', { class: 'muted' }, ' · ' + chosen.description) : null),
+            el('p', { class: 'muted' }, 'Article ' + chosen.article_no + ' · unit ' + (chosen.unit || '–'), chosen.own_brand ? el('span', { class: 'own' }, ' · Ahlsell own brand') : null))
+            : el('p', { class: 'art-name' }, j.decision === 'special_order' ? 'This looks like a special-order item, not a stock article.' : 'We could not find a matching article.'),
+          el('p', {}, el('b', {}, 'Why: '), j.reasoning),
+          own ? el('div', { class: 'also' }, el('b', {}, 'Also consider (Ahlsell own brand): '), own.name + ' · ' + own.article_no) : null),
+        productArt(catOf[r.id], 'md')),
       el('div', { class: 'decide' },
-        el('button', { class: 'btn lime big', type: 'button', disabled: !j.article_no, onclick: () => decide(r, 'accepted', j.article_no) }, '✓ Accept suggestion'),
-        el('button', { class: 'btn big', type: 'button', onclick: () => { const d = document.getElementById('others'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Choose another'),
+        el('button', { class: 'btn pill-blue big', type: 'button', disabled: !j.article_no, onclick: () => decide(r, 'accepted', j.article_no) }, 'Accept suggestion'),
+        el('button', { class: 'btn pill-outline big', type: 'button', onclick: () => { const d = document.getElementById('others'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Choose another'),
         el('button', { class: 'btn big', type: 'button', onclick: () => decide(r, 'rejected') }, 'Reject'),
-        el('button', { class: 'btn blue big', type: 'button', onclick: () => go('ask', { askLine: r.id }) }, '✦ Ask')),
+        el('button', { class: 'btn big', type: 'button', onclick: () => go('ask', { askLine: r.id }) }, '✦ Ask')),
       s ? el('p', { class: 'chip ' + s.action }, 'Your decision: ' + (s.action === 'picked' ? 'chose ' : s.action + ' ') + (s.article_no || '')) : null,
       el('details', { id: 'others', class: 'more' }, el('summary', {}, 'Other possible articles (' + r.candidates.length + ')'),
         r.candidates.map((cd) => el('div', { class: 'cand' }, el('span', { class: 'no' }, cd.article_no),
@@ -260,35 +308,36 @@
   function docKindOf(d) {
     return /room description|framework/.test(d.kind) ? 'spec' : d.kind === 'setting-out drawing' ? 'setout' : 'other';
   }
+  function docCard(p, d) {
+    return el('article', { class: 'doc-tile' },
+      el('a', { class: 'doc-pic', href: pdfHref(d.path), target: '_blank', rel: 'noopener', title: 'Open ' + d.name }, paperArt(d.thumb, 'lg')),
+      el('div', { class: 'doc-meta' },
+        el('div', { class: 'lineup-tag ' + (d.lines.length ? 'new' : '') }, d.lines.length ? d.lines.length + (d.lines.length === 1 ? ' line read' : ' lines read') : d.kind),
+        el('h3', {}, d.name.replace(/\.pdf$/, '')),
+        el('p', { class: 'muted' }, d.kind.charAt(0).toUpperCase() + d.kind.slice(1) + (d.pages ? ' · ' + d.pages + (d.pages === 1 ? ' page' : ' pages') : '')),
+        el('div', { class: 'doc-actions' },
+          d.lines.length ? el('button', { class: 'btn pill-blue', type: 'button', onclick: () => startReview({ project: p.key, band: 'all', cat: 'all', selected: d.lines[0] }) }, 'Review its lines') : null,
+          el('a', { class: 'btn pill-outline', href: pdfHref(d.path), target: '_blank', rel: 'noopener' }, 'Open'))));
+  }
   function blueprintsView() {
     if (!ui.bpProject) {
-      return el('div', { class: 'home' },
-        hero('plan', 'Blueprints', 'The drawings and descriptions every tender line comes from. Choose a project.'),
-        projectPicker((k) => { ui.bpProject = k; render(); window.scrollTo(0, 0); }, (k) => {
+      const docs = D.blueprints.flatMap((p) => p.docs.filter((d) => d.lines.length).map((d) => [p, d]));
+      return el('div', {},
+        pageTitle('Blueprints', 'The drawings and descriptions every tender line comes from.'),
+        projectLineup((k) => { ui.bpProject = k; render(); window.scrollTo(0, 0); }, (k) => {
           const p = D.blueprints.find((x) => x.key === k); return p ? p.docs.length + ' documents' : '';
         }),
-        el('div', { class: 'steps' },
-          el('div', { class: 'step' }, el('b', {}, icon('doc', 22)), el('span', {}, 'Room descriptions and specifications say what goes in each room.')),
-          el('div', { class: 'step' }, el('b', {}, icon('plan', 22)), el('span', {}, 'Setting-out drawings show the fittings, with product tables.')),
-          el('div', { class: 'step' }, el('b', {}, icon('list', 22)), el('span', {}, 'We read the lines from them and suggest an article for each.'))));
+        band2('Explore the documents we read.', el('div', { class: 'doc-grid' }, docs.map(([p, d]) => docCard(p, d)))));
     }
     const p = D.blueprints.find((x) => x.key === ui.bpProject);
     const used = p.docs.filter((d) => d.lines.length), rest = p.docs.filter((d) => !d.lines.length);
-    const docCard = (d) => el('div', { class: 'doc-card' },
-      el('span', { class: 'doc-ico' }, icon(docKindOf(d) === 'spec' ? 'doc' : 'plan', 30)),
-      el('div', { class: 'doc-body' }, el('div', { class: 'doc-name' }, d.name.replace(/\.pdf$/, '')),
-        el('div', { class: 'muted' }, d.kind.charAt(0).toUpperCase() + d.kind.slice(1) + (d.pages ? ' · ' + d.pages + (d.pages === 1 ? ' page' : ' pages') : '')),
-        d.lines.length ? el('div', { class: 'doc-lines' }, d.lines.length + (d.lines.length === 1 ? ' line' : ' lines') + ' read from it') : null),
-      el('div', { class: 'doc-actions' },
-        d.lines.length ? el('button', { class: 'btn primary', type: 'button', onclick: () => startReview({ project: p.key, band: 'all', selected: byId[d.lines[0]] ? d.lines[0] : ui.selected }) }, 'Review its lines') : null,
-        el('a', { class: 'btn', href: pdfHref(d.path), target: '_blank', rel: 'noopener' }, 'Open ↗')));
     return el('div', {},
       crumb(['Blueprints', projName(p.key)], () => { ui.bpProject = null; render(); }),
-      el('div', { class: 'proj-head' }, el('span', { class: 'pick-ico' }, icon(PROJECTS.find((x) => x.key === p.key).icon, 40)),
-        el('div', {}, el('h2', {}, projName(p.key)), el('p', { class: 'muted' }, p.title + ' · ' + p.gold_lines + ' tender lines · ' + p.quote_lines + ' lines in the specialist\'s quote'))),
-      el('h3', { class: 'section-title' }, 'Where the lines come from'),
-      used.length ? el('div', { class: 'doc-grid' }, used.map(docCard)) : el('p', { class: 'muted' }, 'No lines were read from this project\'s documents.'),
-      rest.length ? el('details', { class: 'more' }, el('summary', {}, 'Other documents in this project (' + rest.length + ')'), el('div', { class: 'doc-grid' }, rest.map(docCard))) : null);
+      pageTitle(projName(p.key), p.title + ' · ' + p.gold_lines + ' tender lines · ' + p.quote_lines + ' lines in the specialist\'s quote'),
+      lineup(p.docs.map((d) => ({ name: d.name.replace(/\.pdf$/, ''), pic: paperArt(d.thumb), tag: d.lines.length ? d.lines.length + (d.lines.length === 1 ? ' line' : ' lines') : '', tagCls: 'new',
+        onclick: () => window.open(pdfHref(d.path), '_blank', 'noopener') })), 'Documents'),
+      band2('Where the lines come from.', used.length ? el('div', { class: 'doc-grid' }, used.map((d) => docCard(p, d))) : el('p', { class: 'muted' }, 'No lines were read from this project\'s documents.'),
+        rest.length ? el('details', { class: 'more' }, el('summary', {}, 'Other documents in this project (' + rest.length + ')'), el('div', { class: 'doc-grid' }, rest.map((d) => docCard(p, d)))) : null));
   }
 
   // ------------------------------------------------------------------ sources
@@ -298,24 +347,25 @@
     const S = D.sources;
     const card = (ic, num, title, text, cls) => el('div', { class: 'src-tile ' + (cls || '') }, el('span', { class: 'task-ico' }, icon(ic, 30)),
       el('div', { class: 'src-num' }, num), el('div', { class: 'task-title' }, title), el('p', { class: 'task-hint' }, text));
-    return el('div', { class: 'home' },
-      hero('db', 'Where the articles come from', 'Every suggestion is picked from Ahlsell product data. Search it yourself below.'),
+    return el('div', {},
+      pageTitle('Sources', 'Every suggestion is picked from Ahlsell product data. Search it yourself.'),
+      lineup(IC.cats.filter((c) => c.q).map((c) => ({ name: c.name, pic: productArt(c.key), active: ui.catQ === c.q,
+        onclick: () => { ui.catQ = ui.catQ === c.q ? '' : c.q; render(); document.getElementById('catres').scrollIntoView({ behavior: 'smooth', block: 'start' }); } })), 'Product types'),
       el('div', { class: 'search-hero' }, icon('search', 22),
-        el('input', { type: 'search', id: 'catq', value: ui.catQ, placeholder: 'Search ' + S.catalog_total.toLocaleString('sv-SE') + ' articles, e.g. "spegel 450x600" or "tvålautomat"',
+        el('input', { type: 'search', id: 'catq', value: ui.catQ, placeholder: 'Search ' + S.catalog_total.toLocaleString('sv-SE') + ' articles, e.g. "spegel 450x600"',
           oninput: (e) => { ui.catQ = e.target.value; renderCatalog(); } })),
       el('div', { class: 'chips-row' },
-        el('button', { type: 'button', class: 'chip-btn' + (ui.catOwn ? ' on' : ''), onclick: () => { ui.catOwn = !ui.catOwn; render(); } }, 'Ahlsell own brand only'),
-        ['spegel', 'tvålautomat', 'kroklist', 'toalettpappershållare'].map((t) => el('button', { type: 'button', class: 'chip-btn', onclick: () => { ui.catQ = t; render(); } }, t))),
+        el('button', { type: 'button', class: 'chip-btn' + (ui.catOwn ? ' on' : ''), onclick: () => { ui.catOwn = !ui.catOwn; render(); } }, 'Ahlsell own brand only')),
       el('div', { id: 'catres' }),
-      el('h2', { class: 'section-title' }, 'What we search in'),
-      el('div', { class: 'tasks' },
-        card('db', S.catalog_total.toLocaleString('sv-SE'), 'Articles we search', 'Everything below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
-        card('list', S.artikellista.toLocaleString('sv-SE'), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range.'),
-        card('cloud', S.index_docs, 'Shared search index', 'The hackathon\'s Azure index. Small: mostly the articles used in these quotes.')),
-      el('div', { class: 'steps' },
-        el('div', { class: 'step' }, el('b', {}, icon('tag', 22)), el('span', {}, S.own_brand + ' articles are Ahlsell own brand (A-Collection or Basic). We suggest them when another brand is named.')),
-        S.etim_classes ? el('div', { class: 'step' }, el('b', {}, icon('sparkle', 22)), el('span', {}, 'Each line is also sorted into a standard product class (ETIM, ' + S.etim_classes.toLocaleString('sv-SE') + ' classes).')) : null,
-        el('div', { class: 'step' }, el('b', {}, icon('hand', 22)), el('span', {}, 'Items marked CÄÄ75 are not stocked: they are special orders.'))));
+      band2('What we search in.',
+        el('div', { class: 'tasks' },
+          card('db', S.catalog_total.toLocaleString('sv-SE'), 'Articles we search', 'Everything below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
+          card('list', S.artikellista.toLocaleString('sv-SE'), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range.'),
+          card('cloud', S.index_docs, 'Shared search index', 'The hackathon\'s Azure index. Small: mostly the articles used in these quotes.')),
+        el('div', { class: 'steps' },
+          el('div', { class: 'step' }, el('b', {}, icon('tag', 22)), el('span', {}, S.own_brand + ' articles are Ahlsell own brand (A-Collection or Basic). We suggest them when another brand is named.')),
+          S.etim_classes ? el('div', { class: 'step' }, el('b', {}, icon('sparkle', 22)), el('span', {}, 'Each line is also sorted into a standard product class (ETIM, ' + S.etim_classes.toLocaleString('sv-SE') + ' classes).')) : null,
+          el('div', { class: 'step' }, el('b', {}, icon('hand', 22)), el('span', {}, 'Items marked CÄÄ75 are not stocked: they are special orders.')))));
   }
   function renderCatalog() {
     const box = document.getElementById('catres');
@@ -330,14 +380,15 @@
       if (toks.every((k) => t.includes(k))) hits.push(a);
       if (hits.length >= 60) break;
     }
+    const catFor = (a) => IC.categorise({ parsed: { product_type: a[1] }, requirement_text: a[1] + ' ' + a[2] });
     box.replaceChildren(el('div', { class: 'card results' },
       el('p', { class: 'muted' }, hits.length ? (hits.length === 60 ? 'First 60 matches' : hits.length + (hits.length === 1 ? ' match' : ' matches')) : 'No articles match. Try fewer words.'),
       hits.map((a) => {
         const lines = usedIn[a[0]] || [];
-        return el('div', { class: 'res' },
+        return el('div', { class: 'res res-pic' }, productArt(catFor(a), 'xs'),
           el('div', {}, el('div', { class: 'art-name' }, a[1]), el('div', { class: 'muted' }, (a[2] ? a[2] + ' · ' : '') + 'Article ' + a[0] + ' · unit ' + a[3],
             a[4] ? el('span', { class: 'own' }, ' · own brand') : null, a[0] === 'CÄÄ75' ? el('span', { class: 'own' }, ' · special order') : null)),
-          lines.length ? el('button', { class: 'btn', type: 'button', title: lines.join(', '), onclick: () => startReview({ project: 'all', band: 'all', selected: lines[0], q: '' }) },
+          lines.length ? el('button', { class: 'btn pill-outline', type: 'button', title: lines.join(', '), onclick: () => startReview({ project: 'all', band: 'all', cat: 'all', selected: lines[0], q: '' }) },
             'Suggested for ' + lines.length + (lines.length === 1 ? ' line' : ' lines')) : el('span'));
       })));
   }
@@ -413,25 +464,34 @@
     const m = D.metrics, t = D.taxonomy || {}, L = t.labels || {};
     const runs = D.runs.slice().sort((a, b) => Number(a.line_acc) - Number(b.line_acc));
     const bar = (label, v, cls, txt) => el('div', { class: 'barrow' }, el('span', {}, label), el('div', {}, el('div', { class: 'bar ' + (cls || ''), style: 'width:' + Math.max(2, 100 * v) + '%' })), el('b', {}, txt));
+    const shots = D.blueprints.map((p) => p.thumb).filter(Boolean).slice(0, 3);
     return el('div', {},
-      el('div', { class: 'page-head' }, el('div', {}, el('p', { class: 'eyebrow' }, 'Measured against the specialists\' own quotes'),
-        el('h1', { html: 'What it <em>changes</em>' }),
-        el('p', { class: 'lede' }, '76 tender lines from four real projects, each paired with what an Ahlsell specialist quoted.'))),
-      el('div', { class: 'tiles' },
-        el('div', { class: 'tile dark' }, el('strong', {}, pct(m.line_acc)), el('span', {}, 'Lines right'), el('small', {}, 'best pipeline run')),
-        el('div', { class: 'tile green' }, el('strong', {}, pct(m.auto_cov)), el('span', {}, 'Auto-accept'), el('small', {}, 'at ' + pct(m.auto_prec) + ' precision')),
-        el('div', { class: 'tile blue' }, el('strong', {}, pct(m.special_flagged)), el('span', {}, 'Special orders flagged'), el('small', {}, 'instead of guessed')),
-        el('div', { class: 'tile' }, el('strong', {}, '$' + Number(m.cost_per_line || 0).toFixed(3)), el('span', {}, 'per line'), el('small', {}, Number(m.latency_per_line || 0).toFixed(1) + ' s model time'))),
-      el('div', { class: 'grid2' },
-        el('div', { class: 'card' }, el('h2', {}, 'Line accuracy by approach'),
-          runs.map((r) => bar(RUN_LABEL(r.run), Number(r.line_acc), r.run === D.run ? 'lime' : r.run.startsWith('B') ? 'light' : '', pct(r.line_acc)))),
-        el('div', { class: 'card' }, el('h2', { html: 'Why lines fail: <span class="serif">search, reasoning or data?</span>' }),
-          ['data', 'search', 'reasoning'].map((k) => bar(k, (L[k] || 0) / (t.n || 1), k === 'data' ? '' : 'light', (L[k] || 0) + ' / ' + (t.n || 0))),
-          el('div', { class: 'note' }, el('b', {}, 'So what'), 'Most misses are missing data (articles not in the extract, specialist conventions, vocabulary gaps), not model intelligence: gpt-5.5 does not beat gpt-5.4.'))),
-      el('div', { class: 'card', style: 'margin-top:16px' }, el('h2', {}, 'All runs, same 76 lines'),
-        el('table', { class: 'metrics' }, el('thead', {}, el('tr', {}, ['Approach', 'Line acc.', 'Top-1 (answer in catalog)', 'Recall@20', 'Special flagged', 'Green precision', '$ / line'].map((h) => el('th', {}, h)))),
-          el('tbody', {}, D.runs.map((r) => el('tr', { class: r.run === D.run ? 'best' : '' }, el('td', {}, RUN_LABEL(r.run)), el('td', {}, pct(r.line_acc)), el('td', {}, pct(r.top1_in_catalog)),
-            el('td', {}, pct(r.recall20)), el('td', {}, pct(r.special_flagged)), el('td', {}, pct(r.green_acc)), el('td', {}, Number(r.cost_per_line).toFixed(4))))))));
+      el('section', { class: 'dark-hero' },
+        el('h1', {}, 'Glass'),
+        el('p', { class: 'grad' }, 'Tender lines in. Ahlsell articles out.'),
+        el('p', { class: 'hero-note' }, pct(m.line_acc) + ' of 76 real tender lines mapped like the specialist · ' + pct(m.special_flagged) + ' of special orders caught'),
+        el('div', { class: 'hero-cta' },
+          el('button', { class: 'btn pill-blue big', type: 'button', onclick: () => go('review', { reviewing: false }) }, 'Start reviewing'),
+          el('button', { class: 'btn pill-ghost big', type: 'button', onclick: () => go('ask') }, 'Ask the data')),
+        el('div', { class: 'screen' }, el('div', { class: 'screen-inner' }, shots.map((s) => el('img', { src: s, alt: '' }))),
+          el('div', { class: 'screen-chips' }, D.rows.filter((r) => band(r) === 'green' && cand(r, r.judge.article_no)).slice(0, 3).map((r) => el('span', {}, '✓ ' + cand(r, r.judge.article_no).name))))),
+      el('div', { class: 'shell-inner' },
+        band2('Explore the numbers.',
+          el('div', { class: 'tiles' },
+            el('div', { class: 'tile dark' }, el('strong', {}, pct(m.line_acc)), el('span', {}, 'Lines right'), el('small', {}, 'best pipeline run')),
+            el('div', { class: 'tile green' }, el('strong', {}, pct(m.auto_cov)), el('span', {}, 'Auto-accept'), el('small', {}, 'at ' + pct(m.auto_prec) + ' precision')),
+            el('div', { class: 'tile blue' }, el('strong', {}, pct(m.special_flagged)), el('span', {}, 'Special orders flagged'), el('small', {}, 'instead of guessed')),
+            el('div', { class: 'tile' }, el('strong', {}, '$' + Number(m.cost_per_line || 0).toFixed(3)), el('span', {}, 'per line'), el('small', {}, Number(m.latency_per_line || 0).toFixed(1) + ' s model time'))),
+          el('div', { class: 'grid2' },
+            el('div', { class: 'card' }, el('h2', {}, 'Line accuracy by approach'),
+              runs.map((r) => bar(RUN_LABEL(r.run), Number(r.line_acc), r.run === D.run ? 'lime' : r.run.startsWith('B') ? 'light' : '', pct(r.line_acc)))),
+            el('div', { class: 'card' }, el('h2', {}, 'Why lines fail'),
+              ['data', 'search', 'reasoning'].map((k) => bar(k, (L[k] || 0) / (t.n || 1), k === 'data' ? '' : 'light', (L[k] || 0) + ' / ' + (t.n || 0))),
+              el('div', { class: 'note' }, el('b', {}, 'So what'), 'Most misses are missing data (articles not in the extract, specialist conventions, vocabulary gaps), not model intelligence: gpt-5.5 does not beat gpt-5.4.'))),
+          el('details', { class: 'more card', style: 'margin-top:16px' }, el('summary', {}, 'All runs, same 76 lines'),
+            el('table', { class: 'metrics' }, el('thead', {}, el('tr', {}, ['Approach', 'Line acc.', 'Top-1 (answer in catalog)', 'Recall@20', 'Special flagged', 'Green precision', '$ / line'].map((h) => el('th', {}, h)))),
+              el('tbody', {}, D.runs.map((r) => el('tr', { class: r.run === D.run ? 'best' : '' }, el('td', {}, RUN_LABEL(r.run)), el('td', {}, pct(r.line_acc)), el('td', {}, pct(r.top1_in_catalog)),
+                el('td', {}, pct(r.recall20)), el('td', {}, pct(r.special_flagged)), el('td', {}, pct(r.green_acc)), el('td', {}, Number(r.cost_per_line).toFixed(4))))))))));
   }
 
   // ------------------------------------------------------------------ router
@@ -440,7 +500,9 @@
     const tab = (location.hash || '#review').slice(1);
     ui.tab = VIEWS[tab] ? tab : 'review';
     document.body.classList.toggle('ask-mode', ui.tab === 'ask');
-    document.querySelectorAll('.bottom-nav button').forEach((b) => {
+    document.body.classList.toggle('dark-nav', ui.tab === 'ask' || ui.tab === 'impact');
+    document.body.classList.toggle('impact-mode', ui.tab === 'impact');
+    document.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === ui.tab);
       b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false');
     });
@@ -448,10 +510,12 @@
     if (ui.tab === 'review' && ui.reviewing) { renderList(); renderDetail(); }
     if (ui.tab === 'sources') renderCatalog();
   }
-  document.querySelectorAll('.bottom-nav button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.tab === ui.tab) { if (ui.tab === 'review') ui.reviewing = false; if (ui.tab === 'blueprints') ui.bpProject = null; }
     go(b.dataset.tab);
   }));
+  const navSearch = document.getElementById('nav-search');
+  if (navSearch) navSearch.addEventListener('click', () => { go('sources'); setTimeout(() => { const q = document.getElementById('catq'); if (q) q.focus(); }, 50); });
   window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
   window.addEventListener('load', () => { if (ui.tab === 'sources') renderCatalog(); });
   render();

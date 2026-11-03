@@ -35,10 +35,35 @@ def pdf_pages(path: Path) -> int | None:
     return None
 
 
+IMG = ROOT / "ui" / "img"
+
+
+def slug(rel: str) -> str:
+    import re
+    return re.sub(r"[^a-z0-9]+", "-", rel.lower().replace(".pdf", "")).strip("-")
+
+
+def render_page(rel: str, page: int, width: int, sub: str) -> str | None:
+    """Render one PDF page to ui/img/<sub>/<slug>-p<page>.jpg (cached on disk); returns the ui-relative path."""
+    out_dir = IMG / sub
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stem = f"{slug(rel)}-p{page}"
+    target = out_dir / f"{stem}.jpg"
+    if not target.exists():
+        try:
+            subprocess.run(["pdftoppm", "-f", str(page), "-l", str(page), "-singlefile", "-jpeg", "-jpegopt", "quality=72",
+                            "-scale-to", str(width), str(ROOT / rel), str(out_dir / stem)], check=True, capture_output=True, timeout=60)
+        except Exception:  # noqa: BLE001
+            return None
+    return f"img/{sub}/{stem}.jpg"
+
+
 def blueprints(rows):
     by_doc = collections.defaultdict(list)
+    first_page = {}
     for r in rows:
         by_doc[r["source_doc"]].append(r["id"])
+        first_page.setdefault(r["source_doc"], r["source_page"])
     out = []
     for key, (pdir, title) in PROJECTS.items():
         docs = []
@@ -47,11 +72,19 @@ def blueprints(rows):
             kind = ("room description" if "rumsbeskrivning" in p.name else "framework specification" if "rambeskrivning" in p.name
                     else "annotated by specialist" if "annotated" in rel else "setting-out drawing" if "A-46-4" in p.name
                     else "floor plan" if "A-40-1" in p.name else "drawing")
-            docs.append({"path": rel, "name": p.name, "kind": kind, "pages": pdf_pages(p), "lines": by_doc.get(rel, [])})
+            docs.append({"path": rel, "name": p.name, "kind": kind, "pages": pdf_pages(p), "lines": by_doc.get(rel, []),
+                         # thumbnail: the page lines were read from (cover pages are mostly blank)
+                         "thumb": render_page(rel, first_page.get(rel, 1), 360, "doc")})
         docs.sort(key=lambda d: (-len(d["lines"]), d["name"]))
+        # project picture: a setting-out drawing if there is one, else a floor plan, else the first document
+        pic = next((d for d in docs if d["kind"] == "setting-out drawing"), None) or next((d for d in docs if d["kind"] == "floor plan"), None) \
+            or next((d for d in docs if d["kind"] == "drawing"), None) or docs[0]
         quote = ROOT / pdir / "reference-quote.csv"
         nq = sum(1 for _ in csv.DictReader(open(quote, encoding="utf-8"))) if quote.exists() else 0
-        out.append({"key": key, "dir": pdir, "title": title, "docs": docs, "quote_lines": nq,
+        pic_thumb = pic["thumb"]
+        if pic["kind"] == "drawing" and (pic["pages"] or 1) > 2:   # a binder: page 1 is a cover, use a plan page
+            pic_thumb = render_page(pic["path"], 3, 360, "doc")
+        out.append({"key": key, "dir": pdir, "title": title, "docs": docs, "quote_lines": nq, "thumb": pic_thumb,
                     "gold_lines": sum(1 for r in rows if r["project"] == key)})
     return out
 
@@ -109,6 +142,7 @@ def main(path):
             "confidence": o["confidence"],
             "candidates": o["candidates"][:10],
             "etim": etim.get(o["id"], []),
+            "page_img": render_page(o["source_doc"], o["source_page"], 900, "page"),
             "eval": {"gold": [{"article_no": a, "description": descs.get(a, "")} for a in g["gold_articles"]],
                      "acceptable": [{"article_no": a, "description": descs.get(a, "")} for a in g["acceptable_articles"]],
                      "special_order": g["expect_special_order"], "correct": line_correct(o, g),

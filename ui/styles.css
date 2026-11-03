@@ -289,3 +289,106 @@ details.more h4 { margin: 12px 0 4px; }
   .tasks, .steps, .doc-grid { grid-template-columns: 1fr; }
   .pick { width: 140px; }
 }
+
+/* ======================= Apple-style layer (global nav, lineup, titles, dark hero) ======================= */
+body { padding-top: 0; }
+.top-nav { position: sticky; top: 0; z-index: 25; background: rgba(250, 250, 252, .82); backdrop-filter: saturate(180%) blur(18px); border-bottom: 1px solid rgba(0,0,0,.06); }
+.top-nav-inner { max-width: 1020px; margin: 0 auto; height: 48px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; }
+.top-nav .brand { font-size: 17px; text-decoration: none; color: var(--ink); gap: 8px; }
+.top-nav .brand-mark { width: 22px; height: 22px; border-radius: 7px; }
+.top-nav .brand-mark::before { inset: 5px; border-width: 1.5px; } .top-nav .brand-mark::after { width: 6px; height: 6px; left: 8px; top: 8px; }
+.top-nav [data-tab], .nav-icon { border: 0; background: transparent; font-size: 13px; color: rgba(14,20,36,.8); padding: 6px 4px; letter-spacing: -.01em; }
+.top-nav [data-tab]:hover, .nav-icon:hover { color: var(--ink); }
+.top-nav [data-tab].active { color: var(--ink); font-weight: 650; }
+body.dark-nav .top-nav { background: rgba(11, 16, 32, .86); border-bottom-color: rgba(255,255,255,.06); }
+body.dark-nav .top-nav .brand, body.dark-nav .top-nav [data-tab].active { color: #f5f5f7; }
+body.dark-nav .top-nav [data-tab], body.dark-nav .nav-icon { color: rgba(245,245,247,.75); }
+body.dark-nav .top-nav [data-tab]:hover { color: #fff; }
+@media (min-width: 981px) { .bottom-nav { display: none; } body { padding-bottom: 40px; } }
+@media (max-width: 980px) { .top-nav [data-tab] { display: none; } }
+
+/* page title like Apple's "Mac" */
+.page-title { padding: 48px 0 8px; }
+.page-title h1 { font-size: clamp(3rem, 7vw, 5.6rem); font-weight: 700; letter-spacing: -.045em; line-height: 1; margin: 0; }
+.page-title p { font-size: 1.3rem; color: var(--muted); margin: 14px 0 0; }
+
+/* the lineup: product row with picture, name and a small coloured tag */
+.lineup { position: relative; margin: 34px -8px 18px; }
+.lineup-track { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 6px 8px 12px; }
+.lineup-track::-webkit-scrollbar { display: none; }
+.lineup-item { flex: 0 0 auto; width: 150px; border: 0; background: transparent; display: grid; justify-items: center; align-content: start; gap: 6px; padding: 8px 4px; border-radius: 18px; scroll-snap-align: start; transition: transform .2s ease; }
+.lineup-item:hover { transform: translateY(-4px); }
+.lineup-item:hover .lineup-name { color: var(--blue); }
+.lineup-item.active .lineup-name { color: var(--blue); font-weight: 700; }
+.lineup-item.active .lineup-pic { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 14px; }
+.lineup-pic { height: 92px; width: 130px; display: grid; place-items: center; }
+.lineup-name { font-size: 15px; font-weight: 600; color: var(--ink); text-align: center; line-height: 1.25; max-width: 140px; overflow-wrap: anywhere; }
+.lineup-tag { font-size: 12px; font-weight: 600; color: var(--muted); }
+.lineup-tag.new { color: #c2410c; }
+.lineup-arrow { position: absolute; top: 38px; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(210,214,224,.6); color: var(--ink); font-size: 22px; line-height: 1; display: grid; place-items: center; z-index: 2; opacity: 0; transition: opacity .2s; }
+.lineup:hover .lineup-arrow { opacity: 1; }
+.lineup-arrow.left { left: -10px; } .lineup-arrow.right { right: -10px; }
+
+/* product illustrations and paper thumbnails */
+.product-art { display: grid; place-items: center; width: 120px; height: 90px; }
+.product-art svg { width: 100%; height: 100%; }
+.product-art.xs { width: 54px; height: 40px; flex: 0 0 54px; }
+.product-art.md { width: 180px; height: 135px; }
+.paper-art { display: flex; align-items: center; justify-content: center; width: 128px; height: 92px; overflow: visible; }
+.paper-art img { max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; border-radius: 4px; box-shadow: 0 6px 18px rgba(11,16,32,.14), 0 1px 2px rgba(11,16,32,.12); }
+.paper-art.lg { width: 100%; height: 190px; }
+
+/* grey band sections like "Explore the lineup." */
+.band-section { margin: 40px calc(50% - 50vw) 0; padding: 56px calc(50vw - 50%) 64px; background: #eceef3; }
+.band-title { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; letter-spacing: -.035em; margin: 0 0 26px; }
+.band-section .lineup { margin-top: 0; }
+.band-section .task, .band-section .src-tile { box-shadow: none; }
+.band-section .steps { margin-top: 30px; }
+
+/* pill buttons in Apple's style */
+.btn.pill-blue { background: var(--blue); color: #fff; border-color: var(--blue); border-radius: 999px; }
+.btn.pill-blue:hover { background: #2f4cf0; }
+.btn.pill-outline { background: transparent; color: var(--blue); border: 1px solid var(--blue); border-radius: 999px; }
+.btn.pill-outline:hover { background: var(--blue-tint); }
+.btn.pill-ghost { background: transparent; color: #8ea2ff; border: 1px solid #8ea2ff; border-radius: 999px; }
+.btn.pill-ghost:hover { background: rgba(142,162,255,.12); }
+
+/* review list and detail with pictures */
+.row-pic { grid-template-columns: 54px 1fr; display: grid; gap: 10px; align-items: start; }
+.block-split { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; }
+.page-peek { display: block; width: 170px; align-self: start; }
+.page-peek img { width: 100%; border-radius: 8px; box-shadow: 0 8px 22px rgba(11,16,32,.16); background: #fff; transition: transform .2s; }
+.page-peek:hover img { transform: scale(1.03); }
+
+/* blueprint document tiles (Apple lineup cards) */
+.doc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.doc-tile { background: #fff; border-radius: 22px; padding: 22px; display: grid; gap: 14px; }
+.doc-tile h3 { margin: 4px 0 2px; font-size: 1.15rem; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.doc-tile .doc-pic { display: block; }
+.doc-tile .doc-actions { justify-content: flex-start; }
+.res-pic { grid-template-columns: 54px 1fr auto !important; }
+
+/* Impact: dark product hero like the MacBook Pro page */
+body.impact-mode { background: #000; }
+body.impact-mode .shell { max-width: none; padding: 0; }
+.dark-hero { background: #000; color: #f5f5f7; text-align: center; padding: 64px 20px 0; overflow: hidden; }
+.dark-hero h1 { font-size: clamp(3.4rem, 8vw, 5.4rem); font-weight: 700; letter-spacing: -.045em; margin: 0; }
+.dark-hero .grad { font-size: clamp(1.6rem, 3vw, 2.3rem); font-weight: 600; margin: 6px 0 0; letter-spacing: -.02em;
+  background: linear-gradient(90deg, var(--lime) 0%, #8ea2ff 55%, #3d5afe 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero-note { color: #a1a1a6; font-size: 1.15rem; margin: 12px 0 0; }
+.hero-cta { display: flex; gap: 16px; justify-content: center; margin: 26px 0 40px; }
+.screen { position: relative; width: min(1100px, 94vw); margin: 0 auto; border-radius: 22px 22px 0 0; border: 10px solid #1d1d1f; border-bottom: 0; background: radial-gradient(ellipse at 50% 0%, #1d2a6b 0%, #050814 70%); padding: 28px 28px 0; box-shadow: 0 -20px 80px rgba(61,90,254,.25); }
+.screen-inner { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: end; }
+.screen-inner img { width: 100%; height: 220px; object-fit: contain; background: #fff; border-radius: 8px 8px 0 0; filter: saturate(0) contrast(1.1); opacity: .92; }
+.screen-chips { position: absolute; left: 0; right: 0; top: 40%; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.screen-chips span { background: rgba(200,255,61,.95); color: var(--navy); font-weight: 700; border-radius: 999px; padding: 8px 14px; font-size: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.shell-inner { max-width: 1380px; margin: 0 auto; padding: 0 28px; background: var(--bg); }
+body.impact-mode .band-section { margin-top: 0; }
+body.impact-mode .bottom-nav { background: #151b2e; } body.impact-mode .bottom-nav button { color: #c9cfdf; }
+
+@media (max-width: 980px) {
+  .doc-grid { grid-template-columns: 1fr; }
+  .block-split { grid-template-columns: 1fr; }
+  .page-peek { width: 100%; }
+  .screen-inner { grid-template-columns: 1fr; } .screen-inner img:not(:first-child) { display: none; }
+}
