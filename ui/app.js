@@ -1,11 +1,13 @@
 /* Glass catalog-mapping desk: Review · Blueprints · Sources · Ask · Building (3D).
    Data: window.GLASS_DATA (ui/data.js), window.GLASS_CATALOG (ui/catalog.js).
-   Reviewer decisions live in localStorage. Ask posts to /api/ask (python -m glassmap.app_server). */
+   Reviewer decisions live in memory only: a reload returns every line to its default state.
+   Ask posts to /api/ask (python -m glassmap.app_server). */
 (function () {
   'use strict';
   const D = window.GLASS_DATA;
   const KEY = 'glass-review:' + D.run;
-  const state = JSON.parse(localStorage.getItem(KEY) || '{}');
+  const state = {};                              // line id -> { action, article_no, at }; never persisted
+  try { localStorage.removeItem(KEY); } catch (e) { /* older builds stored decisions here */ }
   const ui = {
     tab: 'review', selected: D.rows[0] && D.rows[0].id, q: '', band: 'all', project: 'all', evalOn: false,
     askLine: null, askModel: 'gpt-5.4-mini', thread: [], askBusy: false,
@@ -29,9 +31,12 @@
     for (const c of kids.flat(Infinity)) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(String(c)));
     return n;
   }
-  const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+  const save = () => {};                         // intentionally no persistence (see header)
   const pct = (x) => (x === '' || x == null || x === 'None' || isNaN(Number(x))) ? '–' : Math.round(100 * Number(x)) + ' %';
-  const band = (r) => r.confidence.band || 'red';
+  const band = (r) => r.confidence.band || 'red';                 // confidence band from the run
+  const acted = (r) => state[r.id] && state[r.id].action !== 'rejected';
+  const status = (r) => (acted(r) ? 'green' : band(r));            // what the reviewer sees: accepted/chosen lines are ready
+  const decided = () => D.rows.filter((r) => state[r.id]);
   const cand = (r, no) => r.candidates.find((c) => c.article_no === no);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const pdfHref = (doc, page) => '/' + doc.split('/').map(encodeURIComponent).join('/') + (page ? '#page=' + page : '');
@@ -129,7 +134,7 @@
     const by = {};
     rows.forEach((r) => { (by[catOf[r.id]] = by[catOf[r.id]] || []).push(r); });
     return lineup(IC.cats.filter((c) => by[c.key]).map((c) => {
-      const ready = by[c.key].filter((r) => band(r) === 'green').length;
+      const ready = by[c.key].filter((r) => status(r) === 'green').length;
       return { name: c.name, pic: productArt(c.key), active: activeKey === c.key, onclick: () => onPick(c.key),
         tag: ready ? ready + ' ready' : by[c.key].length + (by[c.key].length === 1 ? ' line' : ' lines'), tagCls: ready ? 'new' : '' };
     }), 'Product types');
@@ -138,12 +143,12 @@
   // ------------------------------------------------------------------ review
   function counts(project) {
     const c = { green: 0, amber: 0, red: 0 };
-    D.rows.forEach((r) => { if (!project || project === 'all' || r.project === project) c[band(r)]++; });
+    D.rows.forEach((r) => { if (!project || project === 'all' || r.project === project) c[status(r)]++; });
     return c;
   }
   function visibleRows() {
     const q = ui.q.trim().toLowerCase();
-    return D.rows.filter((r) => (ui.band === 'all' || band(r) === ui.band) && (ui.project === 'all' || r.project === ui.project) &&
+    return D.rows.filter((r) => (ui.band === 'all' || status(r) === ui.band) && (ui.project === 'all' || r.project === ui.project) &&
       (!ui.cat || ui.cat === 'all' || catOf[r.id] === ui.cat) &&
       (!q || JSON.stringify([r.id, r.requirement_text, r.judge.article_no, r.parsed.brand, r.candidates.map((c) => c.name)]).toLowerCase().includes(q)));
   }
@@ -184,8 +189,8 @@
           el('div', { class: 'step' }, el('b', {}, '1'), el('span', {}, 'Read what the document asks for.')),
           el('div', { class: 'step' }, el('b', {}, '2'), el('span', {}, 'Look at the article we suggest and why.')),
           el('div', { class: 'step' }, el('b', {}, '3'), el('span', {}, 'Accept it, choose another, or ask.'))),
-        el('div', { class: 'home-foot' }, el('span', { class: 'muted' }, reviewed + ' of ' + D.rows.length + ' lines reviewed in this browser'),
-          el('button', { class: 'btn pill-outline', type: 'button', onclick: exportCsv }, 'Download quote (CSV)'))));
+        el('div', { class: 'home-foot' }, el('span', { class: 'muted' }, reviewed + ' of ' + D.rows.length + ' lines reviewed · decisions are kept until you reload the page'),
+          exportButton())));
   }
   function reviewWorkspace() {
     const parts = ['Review', ui.project === 'all' ? 'All projects' : projName(ui.project)];
@@ -193,7 +198,7 @@
     if (ui.band !== 'all') parts.push(BAND_TEXT[ui.band].label);
     const scope = D.rows.filter((r) => (ui.project === 'all' || r.project === ui.project) && (!ui.cat || ui.cat === 'all' || catOf[r.id] === ui.cat));
     const c = { green: 0, amber: 0, red: 0 };
-    scope.forEach((r) => { c[band(r)]++; });
+    scope.forEach((r) => { c[status(r)]++; });
     const seg = (b, label) => el('button', { type: 'button', class: 'seg-btn' + (ui.band === b ? ' on' : ''), onclick: () => { ui.band = b; render(); } }, label);
     return el('div', {},
       crumb(parts, () => { ui.reviewing = false; render(); }),
@@ -201,7 +206,8 @@
         el('div', { class: 'seg' }, seg('all', 'All · ' + scope.length), seg('green', BAND_TEXT.green.short + ' · ' + c.green), seg('amber', BAND_TEXT.amber.short + ' · ' + c.amber), seg('red', BAND_TEXT.red.short + ' · ' + c.red)),
         el('input', { type: 'search', class: 'search-sm', value: ui.q, placeholder: 'Find a line', oninput: (e) => { ui.q = e.target.value; renderList(); } }),
         ui.cat && ui.cat !== 'all' ? el('button', { type: 'button', class: 'chip-btn on', onclick: () => { ui.cat = 'all'; render(); } }, catName(ui.cat) + '  ×') : null,
-        ui.band === 'green' ? el('button', { class: 'btn lime', type: 'button', onclick: acceptGreen }, 'Accept all ready lines') : null),
+        ui.band === 'green' ? el('button', { class: 'btn lime', type: 'button', onclick: acceptGreen }, 'Accept all ready lines') : null,
+        exportButton()),
       el('div', { class: 'workspace' }, el('aside', { class: 'card list', id: 'list', 'aria-label': 'Tender lines' }), el('section', { class: 'card detail', id: 'detail' })));
   }
   function renderList() {
@@ -214,7 +220,7 @@
       return el('button', { type: 'button', class: 'row row-pic' + (r.id === ui.selected ? ' selected' : ''), onclick: () => { ui.selected = r.id; renderList(); renderDetail(); } },
         productArt(catOf[r.id], 'xs'),
         el('div', {},
-          el('div', { class: 'row-top' }, el('span', { class: 'dot-band ' + band(r), title: BAND_TEXT[band(r)].label }), el('span', { class: 't' }, r.requirement_text.slice(0, 64) + (r.requirement_text.length > 64 ? '…' : ''))),
+          el('div', { class: 'row-top' }, el('span', { class: 'dot-band ' + status(r), title: acted(r) ? 'Ready: ' + state[r.id].action : BAND_TEXT[band(r)].label }), el('span', { class: 't' }, r.requirement_text.slice(0, 64) + (r.requirement_text.length > 64 ? '…' : ''))),
           el('div', { class: 'm' }, c ? '→ ' + c.name : '→ ' + DECISION_TEXT[r.judge.decision]),
           s ? el('span', { class: 'chip ' + s.action }, s.action === 'accepted' ? '✓ Accepted' : s.action === 'rejected' ? '✗ Rejected' : '✓ Chose ' + s.article_no) : null));
     }) : [el('p', { class: 'muted' }, 'No lines here.')]));
@@ -231,7 +237,9 @@
     const parts = Object.entries(r.confidence.parts || {}).map(([k, v]) => k.replace('_', ' ') + ' ' + (typeof v === 'number' ? (v >= 0 ? '+' : '') + v : v)).join(', ');
     const href = pdfHref(r.source_doc, r.source_page);
     box.replaceChildren(...[
-      el('div', { class: 'status ' + b }, el('span', { class: 'dot-band ' + b }), BAND_TEXT[b].label, el('span', { class: 'muted' }, ' · ' + BAND_TEXT[b].hint)),
+      acted(r)
+        ? el('div', { class: 'status green' }, el('span', { class: 'dot-band green' }), 'Ready', el('span', { class: 'muted' }, ' · You ' + (s.action === 'accepted' ? 'accepted ' : 'chose ') + s.article_no + '. This line now counts as ready.'))
+        : el('div', { class: 'status ' + b }, el('span', { class: 'dot-band ' + b }), BAND_TEXT[b].label, el('span', { class: 'muted' }, ' · ' + (s ? 'You rejected the suggestion. ' : '') + BAND_TEXT[b].hint)),
       el('section', { class: 'block block-split' },
         el('div', {},
           el('div', { class: 'block-label' }, 'What the document asks for'),
@@ -286,21 +294,28 @@
     if (s && s.action === 'rejected') return null;
     return r.judge.article_no;
   }
+  function exportButton() {
+    const n = decided().length;
+    return el('button', { class: 'btn pill-outline', type: 'button', disabled: !n, title: n ? 'Download the ' + n + ' lines you acted on' : 'Accept, choose or reject a line first',
+      onclick: exportCsv }, 'Export decisions (CSV)' + (n ? ' · ' + n : ''));
+  }
   function exportCsv() {
-    const cols = ['position', 'drawing_ref', 'article_no', 'description', 'unit', 'quantity', 'line_type', 'specialist_note'];
+    const rows = decided();
+    if (!rows.length) { toast('No decisions to export yet'); return; }
+    const cols = ['position', 'project', 'line_id', 'requirement', 'source_document', 'page', 'decision', 'article_no', 'article_name', 'description',
+      'unit', 'quantity', 'line_type', 'suggested_article_no', 'confidence_band', 'confidence_score', 'decided_at'];
     const q = (v) => { let t = v == null ? '' : String(v); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const lines = [cols.join(',')];
-    D.rows.forEach((r, i) => {
-      const no = finalArticle(r), c = no ? cand(r, no) : null, s = state[r.id], pos = 5 * (i + 1);
-      const lt = !no ? 'item (non-stock)' : (r.judge.decision === 'exact' ? 'item' : 'equivalent (likvärdig)');
-      lines.push([pos, r.id, no || '', c ? (c.name + ' ' + (c.description || '')).trim() : r.requirement_text.slice(0, 80), c ? c.unit : 'ST', '', lt,
-        (s ? s.action : 'unreviewed') + '; ' + band(r) + ' ' + r.confidence.score].map(q).join(','));
-      const ob = r.judge.own_brand_alternative, oc = ob && cand(r, ob);
-      if (oc) lines.push(['', r.id, ob, (oc.name + ' ' + (oc.description || '')).trim(), oc.unit, '', 'alternative to pos ' + pos, 'own brand'].map(q).join(','));
+    rows.forEach((r, i) => {
+      const s = state[r.id], no = finalArticle(r), c = no ? cand(r, no) : null;
+      const lt = !no ? (s.action === 'rejected' ? 'rejected' : 'item (non-stock)') : (no === r.judge.article_no && r.judge.decision === 'exact' ? 'item' : 'equivalent (likvärdig)');
+      lines.push([5 * (i + 1), projName(r.project), r.id, r.requirement_text, r.source_doc, r.source_page, s.action === 'picked' ? 'chose another' : s.action,
+        no || '', c ? c.name : '', c ? (c.description || '') : '', c ? (c.unit || '') : '', '', lt, r.judge.article_no || '', band(r), r.confidence.score, s.at].map(q).join(','));
     });
-    const a = el('a', { href: URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' })), download: 'glass-quote-' + D.run + '.csv' });
-    document.body.append(a); a.click(); a.remove();
-    toast('Exported ' + D.rows.length + ' lines');
+    const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' }));
+    const a = el('a', { href: url, download: 'glass-decisions-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv' });
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Exported ' + rows.length + (rows.length === 1 ? ' decision' : ' decisions'));
   }
 
 

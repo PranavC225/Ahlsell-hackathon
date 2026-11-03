@@ -37,8 +37,10 @@ grey "Explore …" sections.
 
 Tabs:
 - **Review**: the 76 tender lines with proposal, own-brand alternative, reason, attribute table, ETIM
-  classes and confidence band. Accept / Reject / Pick are stored in `localStorage`; "Accept all green";
-  "Export quote CSV" in the reference-quote columns.
+  classes and confidence band (Ready / Check / Decide). Accepting a suggestion or choosing another article
+  moves the line to Ready; rejecting keeps it where it is. Decisions live in memory only: reloading the page
+  returns every line to its default state. "Accept all ready lines"; "Export decisions (CSV)" downloads the
+  lines acted on (decision, article, source, confidence, time) as a local file.
 - **Blueprints**: every project PDF, its type and page count, the lines read from it; opens the PDF.
 - **Sources**: Ahlsell's product export for hardware and fittings (`data/catalog/products/`, 6,686 articles,
   exported 2026-11-03: brand, E-nummer, RSK-nummer, ETIM features, measures, pictures, links; field guide in its
