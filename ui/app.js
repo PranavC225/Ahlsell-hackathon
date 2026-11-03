@@ -1,4 +1,4 @@
-/* Glass catalog-mapping desk: Review · Blueprints · Sources · Ask · Impact.
+/* Glass catalog-mapping desk: Review · Blueprints · Sources · Ask · Building (3D).
    Data: window.GLASS_DATA (ui/data.js), window.GLASS_CATALOG (ui/catalog.js).
    Reviewer decisions live in localStorage. Ask posts to /api/ask (python -m glassmap.app_server). */
 (function () {
@@ -457,51 +457,80 @@
     }
   }
 
-  // ------------------------------------------------------------------ impact
-  const RUN_LABEL = (n) => n.replace(/_\d{8}-\d{6}$/, '').replace('B0-keyword', 'B0 keyword search').replace('B1-hybrid', 'B1 hybrid search')
-    .replace('Bdet-takeoff', 'Rules mapper (tuned on P3/P4)').replace(/^gpt/, 'Pipeline, judge gpt');
-  function impactView() {
-    const m = D.metrics, t = D.taxonomy || {}, L = t.labels || {};
-    const runs = D.runs.slice().sort((a, b) => Number(a.line_acc) - Number(b.line_acc));
-    const bar = (label, v, cls, txt) => el('div', { class: 'barrow' }, el('span', {}, label), el('div', {}, el('div', { class: 'bar ' + (cls || ''), style: 'width:' + Math.max(2, 100 * v) + '%' })), el('b', {}, txt));
-    const shots = D.blueprints.map((p) => p.thumb).filter(Boolean).slice(0, 3);
+  // ------------------------------------------------------------------ building (3D, Vision-Pro-style stage)
+  let viewer3d = null;
+  const SYSTEM_LIST = [
+    ['heating', 'Heating', '#e4337a', ''], ['return', 'Heating return', '#f2c230', ''], ['water', 'Cold water', '#2f6fe0', 'ventil'],
+    ['drain', 'Drainage', '#b8742a', 'rör'], ['vent', 'Ventilation', '#5fc9c0', 'ventilation'], ['stack', 'Vent pipes', '#6cc04a', ''],
+    ['units', 'Units & radiators', '#8c8f96', 'pump'],
+  ];
+  function tilt(card) {   // gentle 3D tilt on hover, like a product turntable
+    card.addEventListener('mousemove', (e) => {
+      const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+      card.style.transform = `perspective(900px) rotateY(${x * 10}deg) rotateX(${-y * 8}deg) translateZ(0)`;
+    });
+    card.addEventListener('mouseleave', () => { card.style.transform = ''; });
+    return card;
+  }
+  function buildingView() {
+    const stage = el('div', { class: 'stage', id: 'stage3d', 'aria-label': '3D building model. Drag to rotate, scroll to zoom, right-drag to move.' });
+    const hint = el('div', { class: 'stage-hint', id: 'stage-hint' }, 'Scroll to zoom in and look inside · drag to rotate · right-drag to move');
+    const seg = (m, label) => el('button', { type: 'button', class: 'seg-btn' + (m === 'auto' ? ' on' : ''), 'data-mode': m, onclick: (e) => {
+      if (!viewer3d) return;
+      viewer3d.setMode(m);
+      e.currentTarget.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('on', b === e.currentTarget));
+    } }, label);
+    const play = el('button', { type: 'button', class: 'play-btn', id: 'play3d', 'aria-label': 'Pause rotation', onclick: () => { if (viewer3d) setPlay(viewer3d.togglePlay()); } }, '❚❚');
+    const legend = el('div', { class: 'stage-legend', id: 'legend3d' }, SYSTEM_LIST.map(([k, name, color]) =>
+      el('button', { type: 'button', class: 'legend-chip', 'data-sys': k, onclick: (e) => {
+        if (!viewer3d) return;
+        const on = viewer3d.isolate(k);
+        document.querySelectorAll('.legend-chip').forEach((b) => b.classList.toggle('on', b.dataset.sys === on));
+      } }, el('i', { style: 'background:' + color }), name)));
+    const card = (img, title, text) => tilt(el('figure', { class: 'vision-card' }, el('img', { src: img, alt: title, loading: 'lazy' }),
+      el('figcaption', {}, el('b', {}, title), el('span', {}, text))));
     return el('div', {},
-      el('section', { class: 'dark-hero' },
-        el('h1', {}, 'Glass'),
-        el('p', { class: 'grad' }, 'Tender lines in. Ahlsell articles out.'),
-        el('p', { class: 'hero-note' }, pct(m.line_acc) + ' of 76 real tender lines mapped like the specialist · ' + pct(m.special_flagged) + ' of special orders caught'),
-        el('div', { class: 'hero-cta' },
-          el('button', { class: 'btn pill-blue big', type: 'button', onclick: () => go('review', { reviewing: false }) }, 'Start reviewing'),
-          el('button', { class: 'btn pill-ghost big', type: 'button', onclick: () => go('ask') }, 'Ask the data')),
-        el('div', { class: 'screen' }, el('div', { class: 'screen-inner' }, shots.map((s) => el('img', { src: s, alt: '' }))),
-          el('div', { class: 'screen-chips' }, D.rows.filter((r) => band(r) === 'green' && cand(r, r.judge.article_no)).slice(0, 3).map((r) => el('span', {}, '✓ ' + cand(r, r.judge.article_no).name))))),
-      el('div', { class: 'shell-inner' },
-        band2('Explore the numbers.',
-          el('div', { class: 'tiles' },
-            el('div', { class: 'tile dark' }, el('strong', {}, pct(m.line_acc)), el('span', {}, 'Lines right'), el('small', {}, 'best pipeline run')),
-            el('div', { class: 'tile green' }, el('strong', {}, pct(m.auto_cov)), el('span', {}, 'Auto-accept'), el('small', {}, 'at ' + pct(m.auto_prec) + ' precision')),
-            el('div', { class: 'tile blue' }, el('strong', {}, pct(m.special_flagged)), el('span', {}, 'Special orders flagged'), el('small', {}, 'instead of guessed')),
-            el('div', { class: 'tile' }, el('strong', {}, '$' + Number(m.cost_per_line || 0).toFixed(3)), el('span', {}, 'per line'), el('small', {}, Number(m.latency_per_line || 0).toFixed(1) + ' s model time'))),
-          el('div', { class: 'grid2' },
-            el('div', { class: 'card' }, el('h2', {}, 'Line accuracy by approach'),
-              runs.map((r) => bar(RUN_LABEL(r.run), Number(r.line_acc), r.run === D.run ? 'lime' : r.run.startsWith('B') ? 'light' : '', pct(r.line_acc)))),
-            el('div', { class: 'card' }, el('h2', {}, 'Why lines fail'),
-              ['data', 'search', 'reasoning'].map((k) => bar(k, (L[k] || 0) / (t.n || 1), k === 'data' ? '' : 'light', (L[k] || 0) + ' / ' + (t.n || 0))),
-              el('div', { class: 'note' }, el('b', {}, 'So what'), 'Most misses are missing data (articles not in the extract, specialist conventions, vocabulary gaps), not model intelligence: gpt-5.5 does not beat gpt-5.4.'))),
-          el('details', { class: 'more card', style: 'margin-top:16px' }, el('summary', {}, 'All runs, same 76 lines'),
-            el('table', { class: 'metrics' }, el('thead', {}, el('tr', {}, ['Approach', 'Line acc.', 'Top-1 (answer in catalog)', 'Recall@20', 'Special flagged', 'Green precision', '$ / line'].map((h) => el('th', {}, h)))),
-              el('tbody', {}, D.runs.map((r) => el('tr', { class: r.run === D.run ? 'best' : '' }, el('td', {}, RUN_LABEL(r.run)), el('td', {}, pct(r.line_acc)), el('td', {}, pct(r.top1_in_catalog)),
-                el('td', {}, pct(r.recall20)), el('td', {}, pct(r.special_flagged)), el('td', {}, pct(r.green_acc)), el('td', {}, Number(r.cost_per_line).toFixed(4))))))))));
+      pageTitle('Building', 'See what a tender is made of. Zoom in to look inside the walls.'),
+      el('section', { class: 'stage-wrap' }, stage, hint,
+        el('div', { class: 'stage-top' }, el('div', { class: 'seg' }, seg('auto', 'Zoom to reveal'), seg('shell', 'Building'), seg('inside', 'Installations'))),
+        legend,
+        el('div', { class: 'stage-actions' },
+          el('button', { type: 'button', class: 'btn pill-outline', onclick: () => viewer3d && viewer3d.zoomInside() }, 'Look inside'),
+          el('button', { type: 'button', class: 'btn', onclick: () => { if (!viewer3d) return; viewer3d.reset(); document.querySelectorAll('.legend-chip').forEach((b) => b.classList.remove('on')); } }, 'Reset view'),
+          play)),
+      band2('From drawing to model.',
+        el('div', { class: 'vision-row' },
+          card('img/building/elevation.jpg', 'Elevation', 'The facade drawing the 3D shell is textured with.'),
+          card('img/building/installations.jpg', 'Installations', 'Heating, water, drainage and ventilation: the systems inside the walls.')),
+        el('p', { class: 'muted', style: 'text-align:center;margin-top:18px' }, 'The 3D model is an illustration built from these two images; pipe routes are schematic.'),
+        el('div', { class: 'chips-row' }, SYSTEM_LIST.filter((s) => s[3]).map(([, name, , q]) =>
+          el('button', { type: 'button', class: 'chip-btn', onclick: () => go('sources', { catQ: q }) }, 'Find ' + name.toLowerCase() + ' articles')))));
+  }
+  function setPlay(playing) {
+    const b = document.getElementById('play3d');
+    if (b) { b.textContent = playing ? '❚❚' : '▶'; b.setAttribute('aria-label', playing ? 'Pause rotation' : 'Play rotation'); }
+  }
+  function mountBuilding() {
+    const stage = document.getElementById('stage3d');
+    if (!stage) return;
+    import('./building3d.js').then((m) => {
+      if (!document.body.contains(stage)) return;
+      viewer3d = m.mount(stage, { onChange: (s) => {
+        if ('playing' in s) setPlay(s.playing);
+        if (s.reveal) { const h = document.getElementById('stage-hint'); if (h) h.textContent = s.reveal === 'inside' ? 'Inside the walls: tap a system below to isolate it · scroll out to see the building' : 'Scroll to zoom in and look inside · drag to rotate · right-drag to move'; }
+      } });
+    }).catch((e) => { stage.replaceChildren(el('p', { class: 'muted', style: 'padding:40px;text-align:center' }, '3D view could not start: ' + e.message)); });
   }
 
   // ------------------------------------------------------------------ router
-  const VIEWS = { review: reviewView, blueprints: blueprintsView, sources: sourcesView, ask: askView, impact: impactView };
+  const VIEWS = { review: reviewView, blueprints: blueprintsView, sources: sourcesView, ask: askView, building: buildingView };
   function render() {
-    const tab = (location.hash || '#review').slice(1);
+    let tab = (location.hash || '#review').slice(1);
+    if (tab === 'impact') tab = 'building';
     ui.tab = VIEWS[tab] ? tab : 'review';
+    if (viewer3d) { viewer3d.dispose(); viewer3d = null; }
     document.body.classList.toggle('ask-mode', ui.tab === 'ask');
-    document.body.classList.toggle('dark-nav', ui.tab === 'ask' || ui.tab === 'impact');
-    document.body.classList.toggle('impact-mode', ui.tab === 'impact');
+    document.body.classList.toggle('dark-nav', ui.tab === 'ask');
     document.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === ui.tab);
       b.setAttribute('aria-current', b.dataset.tab === ui.tab ? 'page' : 'false');
@@ -509,6 +538,7 @@
     $view.replaceChildren(VIEWS[ui.tab]());
     if (ui.tab === 'review' && ui.reviewing) { renderList(); renderDetail(); }
     if (ui.tab === 'sources') renderCatalog();
+    if (ui.tab === 'building') mountBuilding();
   }
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.tab === ui.tab) { if (ui.tab === 'review') ui.reviewing = false; if (ui.tab === 'blueprints') ui.bpProject = null; }

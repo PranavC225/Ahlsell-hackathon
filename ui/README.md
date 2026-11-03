@@ -7,7 +7,7 @@ python3 -m glassmap.app_server                             # http://127.0.0.1:87
 
 Design: Apple-style global top nav (bottom pill nav on narrow screens), big page titles, a scrollable
 "lineup" of picture tiles (rendered blueprint pages in `ui/img/`, product illustrations in `ui/icons.js`),
-grey "Explore …" sections, and a dark product hero on Impact.
+grey "Explore …" sections.
 
 Tabs:
 - **Review**: the 76 tender lines with proposal, own-brand alternative, reason, attribute table, ETIM
@@ -17,7 +17,11 @@ Tabs:
 - **Sources**: the AI Search index (41), ARTIKELLISTA (7,831), the union (7,847), ETIM; a catalog search.
 - **Ask**: a chatbot grounded in the selected line, a catalog search for the question and the run's
   evaluation summary (`POST /api/ask`, gpt-5.4-mini by default; cached, cost logged in `out/costs.jsonl`).
-- **Impact**: headline metrics, all runs on the same 76 lines, search/reasoning/data split.
+- **Building** (replaces Impact): an interactive 3D model (three.js, vendored in `ui/vendor/three/`, MIT).
+  A building shell textured with the elevation drawing; zooming in turns the walls to glass and reveals a
+  schematic installation model (heating, return, cold water, drainage, ventilation, vent pipes, units).
+  Drag to rotate, scroll to zoom, right-drag to move; legend chips isolate one system; play/pause turntable.
+  Source images: `ui/img/building/`. The headline numbers remain in `out/report_final.md`.
 
 The server only serves `ui/` and the project PDFs. It has no login: use private port forwarding only.
 A plain `python -m http.server` from the repo root still serves every tab except Ask.
