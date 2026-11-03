@@ -28,3 +28,4 @@ packages = ["takeoff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs network (bSDD); skips when unreachable"]

@@ -64,6 +64,9 @@ def test_unknown_excluded_and_weight_redistribution(monkeypatch):
         def nearest(self, q, k):
             return [(0, float(self.E[0] @ q))]
 
+        def full(self, i):
+            return self.classes[i]
+
     monkeypatch.setattr(matcher, "_index", Idx())
     item = matcher.BlueprintItem(raw_text="KV DN20 mässing", query_en="ball valve")
     c0 = matcher.match(item, use_bsdd_search=False, embedder=fake_embedder)[0]
