@@ -526,7 +526,11 @@
   }
   function buildingView() {
     const stage = el('div', { class: 'stage', id: 'stage3d', 'aria-label': '3D building model. Drag to rotate, scroll to zoom, right-drag to move.' });
-    const hint = el('div', { class: 'stage-hint', id: 'stage-hint' }, 'Scroll to zoom in and look inside · drag to rotate · right-drag to move');
+    const hint = el('div', { class: 'stage-hint', id: 'stage-hint' }, 'Click the building to step inside · scroll to see the pipes · drag to rotate');
+    const roomBar = el('div', { class: 'room-bar' },
+      el('button', { type: 'button', class: 'btn pill-outline', onclick: () => viewer3d && viewer3d.exitRoom() }, '‹ Back to building'),
+      el('span', { class: 'room-hover', id: 'room-hover' }, ''));
+    const panel = el('aside', { class: 'product-panel', id: 'product-panel', 'aria-live': 'polite' });
     const seg = (m, label) => el('button', { type: 'button', class: 'seg-btn' + (m === 'auto' ? ' on' : ''), 'data-mode': m, onclick: (e) => {
       if (!viewer3d) return;
       viewer3d.setMode(m);
@@ -542,8 +546,8 @@
     const card = (img, title, text) => tilt(el('figure', { class: 'vision-card' }, el('img', { src: img, alt: title, loading: 'lazy' }),
       el('figcaption', {}, el('b', {}, title), el('span', {}, text))));
     return el('div', {},
-      pageTitle('Building', 'See what a tender is made of. Zoom in to look inside the walls.'),
-      el('section', { class: 'stage-wrap' }, stage, hint,
+      pageTitle('Building', 'Click the building to step into a room and shop its fittings. Zoom in to see the pipes.'),
+      el('section', { class: 'stage-wrap', id: 'stage-wrap' }, stage, hint, roomBar, panel,
         el('div', { class: 'stage-top' }, el('div', { class: 'seg' }, seg('auto', 'Zoom to reveal'), seg('shell', 'Building'), seg('inside', 'Installations'))),
         legend,
         el('div', { class: 'stage-actions' },
@@ -558,6 +562,29 @@
         el('div', { class: 'chips-row' }, SYSTEM_LIST.filter((s) => s[3]).map(([, name, , q]) =>
           el('button', { type: 'button', class: 'chip-btn', onclick: () => go('sources', { catQ: q }) }, 'Find ' + name.toLowerCase() + ' articles')))));
   }
+  const ROOM = D.room || {};
+  function showProduct(key) {
+    const panel = document.getElementById('product-panel');
+    if (!panel) return;
+    const it = key && ROOM[key];
+    if (!it) { panel.classList.remove('open'); panel.replaceChildren(); return; }
+    const [main, ...similar] = it.products;
+    panel.replaceChildren(...[
+      el('button', { type: 'button', class: 'panel-close', 'aria-label': 'Close', onclick: () => showProduct(null) }, '×'),
+      el('div', { class: 'eyebrow' }, it.label),
+      it.note ? el('p', { class: 'muted' }, it.note) : null,
+      main ? el('div', { class: 'prod-main' },
+        main.image ? el('img', { src: main.image, alt: main.name, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+        el('h3', {}, main.name),
+        el('p', { class: 'muted' }, main.short_description),
+        el('p', { class: 'muted' }, (main.brand ? main.brand + ' · ' : '') + 'Article ' + main.article_number, main.own_brand ? el('span', { class: 'own' }, ' · Ahlsell own brand') : null),
+        el('a', { class: 'btn pill-blue', href: main.url, target: '_blank', rel: 'noopener' }, 'Buy at ahlsell.se ↗')) : el('p', {}, 'No matching Ahlsell article.'),
+      similar.length ? el('div', { class: 'prod-similar' }, el('div', { class: 'block-label' }, 'Similar products'),
+        similar.map((p) => el('a', { class: 'sim', href: p.url, target: '_blank', rel: 'noopener' },
+          p.image ? el('img', { src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('span'),
+          el('span', {}, el('b', {}, p.name), el('br'), el('small', {}, p.short_description)), el('span', { class: 'go' }, '↗')))) : null].filter(Boolean));
+    panel.classList.add('open');
+  }
   function setPlay(playing) {
     const b = document.getElementById('play3d');
     if (b) { b.textContent = playing ? '❚❚' : '▶'; b.setAttribute('aria-label', playing ? 'Pause rotation' : 'Play rotation'); }
@@ -569,8 +596,16 @@
       if (!document.body.contains(stage)) return;
       viewer3d = m.mount(stage, { onChange: (s) => {
         if ('playing' in s) setPlay(s.playing);
-        if (s.reveal) { const h = document.getElementById('stage-hint'); if (h) h.textContent = s.reveal === 'inside' ? 'Inside the walls: tap a system below to isolate it · scroll out to see the building' : 'Scroll to zoom in and look inside · drag to rotate · right-drag to move'; }
-      } });
+        const h = document.getElementById('stage-hint');
+        if (s.reveal && h && viewer3d && viewer3d.view !== 'room') h.textContent = s.reveal === 'inside' ? 'Inside the walls: tap a system below to isolate it · scroll out to see the building' : 'Click the building to step inside · scroll to see the pipes · drag to rotate';
+        if (s.view) {
+          const wrap = document.getElementById('stage-wrap');
+          if (wrap) wrap.classList.toggle('in-room', s.view === 'room');
+          if (h) h.textContent = s.view === 'room' ? 'Click a fitting to see where to buy it · drag to look around · scroll to move closer' : 'Click the building to step inside · scroll to see the pipes · drag to rotate';
+          if (s.view !== 'room') showProduct(null);
+        }
+        if ('hover' in s) { const r = document.getElementById('room-hover'); if (r) r.textContent = s.hover && ROOM[s.hover] ? ROOM[s.hover].label : ''; }
+      }, onItem: (key) => showProduct(key) });
     }).catch((e) => { stage.replaceChildren(el('p', { class: 'muted', style: 'padding:40px;text-align:center' }, '3D view could not start: ' + e.message)); });
   }
 

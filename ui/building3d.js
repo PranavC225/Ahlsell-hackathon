@@ -137,6 +137,138 @@ function makeInstallations() {
   return { group, bySystem, mats: Object.values(mat) };
 }
 
+
+// ------------------------------------------------------------------ the room (click the building to enter)
+// A sunny, minimal living room. Fittings Ahlsell sells are clickable (userData.item); decor items that
+// Ahlsell does not sell point to a related fitting (e.g. floor protectors for the chair).
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeRoom() {
+  const g = new THREE.Group();
+  const clickables = [];
+  const RW = 6, RD = 5, RH = 2.8;
+  const std = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...(extra || {}) });
+  const add = (mesh, item, pos, rot) => {
+    if (pos) mesh.position.set(...pos);
+    if (rot) mesh.rotation.set(...rot);
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    if (item) { mesh.userData.item = item; clickables.push(mesh); }
+    g.add(mesh); return mesh;
+  };
+  const box = (w, h, d, mat, pos, item, rot) => add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), item, pos, rot);
+  const cyl = (rt, rb, h, mat, pos, item, rot, seg) => add(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 24), mat), item, pos, rot);
+  // floor (warm planks), rug, walls, ceiling
+  const floorTex = canvasTex(512, 512, (x, w, h) => {
+    x.fillStyle = '#c99f72'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 16; i++) { x.fillStyle = i % 2 ? '#c4976a' : '#cfa679'; x.fillRect(0, i * 32, w, 31); x.fillStyle = 'rgba(80,50,20,.25)'; x.fillRect(((i * 197) % w), i * 32, 2, 32); }
+  });
+  floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping; floorTex.repeat.set(2, 2);
+  const floor = add(new THREE.Mesh(new THREE.PlaneGeometry(RW, RD), new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.7 })), null, [0, 0, 0], [-Math.PI / 2, 0, 0]);
+  floor.castShadow = false;
+  const rugTex = canvasTex(256, 256, (x, w, h) => {
+    x.fillStyle = '#e8dcc6'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2500; i++) { x.fillStyle = `rgba(150,120,90,${Math.random() * 0.12})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    x.strokeStyle = '#d6c6aa'; x.lineWidth = 6; x.strokeRect(8, 8, w - 16, h - 16);
+  });
+  const rug = add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.02, 1.8), new THREE.MeshStandardMaterial({ map: rugTex, roughness: 1 })), 'rug', [0.1, 0.012, 0.3]);
+  rug.castShadow = false;
+  const wallMat = std('#f3eee6', { roughness: 0.95 });
+  box(RW, RH, 0.1, wallMat, [0, RH / 2, -RD / 2]).castShadow = false;           // back wall (window wall)
+  box(0.1, RH, RD, wallMat, [-RW / 2, RH / 2, 0]).castShadow = false;           // left wall
+  box(0.1, RH, RD, wallMat, [RW / 2, RH / 2, 0]).castShadow = false;            // right wall
+  box(RW, 0.08, RD, std('#f7f4ef'), [0, RH + 0.04, 0]).castShadow = false;      // ceiling
+  box(RW, 0.08, 0.04, std('#e9e2d6'), [0, 0.04, -RD / 2 + 0.07]);              // skirting
+  // window with bright daylight, frame and handle
+  const win = { x0: -2.1, x1: 0.7, y0: 0.55, y1: 2.45 };
+  const wx = (win.x0 + win.x1) / 2, wy = (win.y0 + win.y1) / 2;
+  add(new THREE.Mesh(new THREE.PlaneGeometry(win.x1 - win.x0, win.y1 - win.y0), new THREE.MeshBasicMaterial({ color: '#fffaf0' })), null, [wx, wy, -RD / 2 + 0.06]);
+  const frameMat = std('#ffffff', { roughness: 0.5 });
+  [[wx, win.y1, win.x1 - win.x0 + 0.1, 0.06], [wx, win.y0, win.x1 - win.x0 + 0.1, 0.06], [wx, wy, win.x1 - win.x0, 0.04]].forEach(([x, y, w, h]) => box(w, h, 0.06, frameMat, [x, y, -RD / 2 + 0.09]));
+  [win.x0, wx, win.x1].forEach((x) => box(0.05, win.y1 - win.y0, 0.06, frameMat, [x, wy, -RD / 2 + 0.09]));
+  box(0.03, 0.14, 0.04, std('#d9d9d9', { metalness: 0.6, roughness: 0.3 }), [wx + 0.09, wy - 0.15, -RD / 2 + 0.14], 'window_handle');
+  // curtain rail + sheer curtains (wavy, translucent)
+  cyl(0.018, 0.018, 3.4, std('#f5f5f5', { metalness: 0.3, roughness: 0.4 }), [wx - 0.1, 2.62, -RD / 2 + 0.22], 'curtain_rail', [0, 0, Math.PI / 2], 12);
+  [-1.75, 1.75].forEach((dx) => box(0.04, 0.05, 0.16, std('#eeeeee'), [wx - 0.1 + dx * 0.97, 2.64, -RD / 2 + 0.15], 'curtain_rail'));
+  const sheer = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.62, side: THREE.DoubleSide, emissive: '#fff6e6', emissiveIntensity: 0.25 });
+  [[-2.2, -1.0], [-0.5, 1.1]].forEach(([a, b]) => {
+    const geo = new THREE.PlaneGeometry(b - a, 2.55, 48, 1);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) + 5) * 11) * 0.05);
+    geo.computeVertexNormals();
+    add(new THREE.Mesh(geo, sheer), 'curtain_rail', [(a + b) / 2, 1.33, -RD / 2 + 0.24]).castShadow = false;
+  });
+  // wall shelves (oak) with brackets, vase with dry grass, small plant, frames
+  const oak = std('#b98b5e', { roughness: 0.6 });
+  [[1.65, 2.05], [1.65, 1.45]].forEach(([x, y]) => {
+    box(1.3, 0.035, 0.24, oak, [x + 0.35, y, -RD / 2 + 0.17], 'shelf');
+    [x - 0.15, x + 0.85].forEach((bx) => box(0.025, 0.14, 0.16, std('#efefef'), [bx, y - 0.085, -RD / 2 + 0.13], 'shelf_bracket'));
+  });
+  cyl(0.05, 0.07, 0.18, std('#d8c3a5'), [1.75, 2.16, -RD / 2 + 0.17], null);
+  for (let i = 0; i < 9; i++) cyl(0.004, 0.004, 0.45, std('#d9c08a'), [1.75 + (i - 4) * 0.012, 2.45, -RD / 2 + 0.17], null, [0, 0, (i - 4) * 0.06], 4);
+  cyl(0.06, 0.05, 0.1, std('#e8e2d8'), [2.25, 2.12, -RD / 2 + 0.17]);
+  for (let i = 0; i < 7; i++) add(new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), std('#5f7f4a')), null, [2.25 + Math.sin(i) * 0.08, 2.24 + (i % 3) * 0.04, -RD / 2 + 0.17 + Math.cos(i) * 0.05]).scale.set(1.4, 0.5, 0.8);
+  box(0.36, 0.28, 0.02, std('#f4efe6'), [1.75, 1.62, -RD / 2 + 0.12]);
+  box(0.3, 0.22, 0.015, std('#e3d6c2'), [1.75, 1.62, -RD / 2 + 0.135]);
+  box(0.26, 0.3, 0.02, std('#efefef'), [2.2, 1.63, -RD / 2 + 0.12]);
+  // framed picture on the right wall
+  box(0.03, 0.85, 0.62, std('#a27a52'), [RW / 2 - 0.07, 1.75, -1.2], 'picture_hook');
+  box(0.02, 0.75, 0.52, std('#f6f3ee'), [RW / 2 - 0.09, 1.75, -1.2], 'picture_hook');
+  box(0.01, 0.5, 0.3, std('#d4c7b3'), [RW / 2 - 0.1, 1.78, -1.2], 'picture_hook');
+  // round mirror on the left wall
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.03, 48), std('#c8b190', { roughness: 0.5 })), 'mirror', [-RW / 2 + 0.07, 1.85, -1.55], [0, 0, Math.PI / 2]);
+  add(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.032, 48), new THREE.MeshStandardMaterial({ color: '#e9eff5', metalness: 0.15, roughness: 0.12, emissive: '#cfd8e2', emissiveIntensity: 0.35 })), 'mirror', [-RW / 2 + 0.08, 1.85, -1.55], [0, 0, Math.PI / 2]);
+  // low sideboard on the left with drawer handles, plant on it
+  const dark = std('#6b4a2e', { roughness: 0.6 });
+  box(0.42, 0.5, 1.8, dark, [-RW / 2 + 0.27, 0.25, -0.6]);
+  [-1.15, -0.6, -0.05].forEach((z) => box(0.02, 0.025, 0.16, std('#c8c8c8', { metalness: 0.7, roughness: 0.3 }), [-RW / 2 + 0.49, 0.38, z], 'drawer_handle'));
+  cyl(0.13, 0.1, 0.22, std('#c0703f'), [-RW / 2 + 0.3, 0.61, -0.25]);
+  for (let i = 0; i < 9; i++) {
+    const leaf = add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), std(i % 2 ? '#3f6b3a' : '#557f45')), null, [-RW / 2 + 0.3 + Math.sin(i * 1.7) * 0.18, 0.95 + i * 0.07, -0.25 + Math.cos(i * 1.7) * 0.18]);
+    leaf.scale.set(0.35, 1.3, 0.12); leaf.rotation.set(Math.sin(i) * 0.6, i, Math.cos(i) * 0.5);
+  }
+  // plant on a small stool by the window
+  cyl(0.2, 0.2, 0.03, oak, [-2.35, 0.55, -1.7]);
+  [[-0.1, -0.1], [0.1, -0.1], [-0.1, 0.1], [0.1, 0.1]].forEach(([dx, dz]) => cyl(0.012, 0.012, 0.55, oak, [-2.35 + dx, 0.27, -1.7 + dz]));
+  cyl(0.1, 0.08, 0.2, std('#f1ece4'), [-2.35, 0.67, -1.7]);
+  for (let i = 0; i < 7; i++) { const l = add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), std('#4d7a40')), null, [-2.35 + Math.sin(i * 2.1) * 0.15, 0.95 + (i % 3) * 0.12, -1.7 + Math.cos(i * 2.1) * 0.15]); l.scale.set(0.4, 1.2, 0.15); l.rotation.set(0.4, i, 0.3); }
+  // wooden chair with cane seat
+  const chair = new THREE.Group(); chair.position.set(0.95, 0, -1.25); chair.rotation.y = -0.45; g.add(chair);
+  const ch = (w, h, d, mat, pos, rot) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(...pos); if (rot) m.rotation.set(...rot); m.castShadow = true; m.userData.item = 'chair'; clickables.push(m); chair.add(m); };
+  const cane = std('#d9b98a', { roughness: 0.9 });
+  [[-0.25, -0.22], [0.25, -0.22], [-0.25, 0.22], [0.25, 0.22]].forEach(([x, z]) => ch(0.04, 0.42, 0.04, oak, [x, 0.21, z]));
+  ch(0.56, 0.05, 0.5, cane, [0, 0.43, 0]);
+  ch(0.04, 0.42, 0.04, oak, [-0.25, 0.66, -0.22], [-0.2, 0, 0]); ch(0.04, 0.42, 0.04, oak, [0.25, 0.66, -0.22], [-0.2, 0, 0]);
+  ch(0.5, 0.26, 0.03, cane, [0, 0.72, -0.26], [-0.2, 0, 0]);
+  [-0.29, 0.29].forEach((x) => ch(0.05, 0.03, 0.5, oak, [x, 0.62, 0]));
+  // white sofa along the right wall
+  const linen = std('#f4f1ec', { roughness: 1 });
+  box(0.9, 0.42, 2.3, linen, [RW / 2 - 0.55, 0.21, 0.6], 'sofa');
+  box(0.25, 0.45, 2.3, linen, [RW / 2 - 0.22, 0.62, 0.6], 'sofa');
+  [-0.45, 1.65].forEach((z) => box(0.9, 0.3, 0.2, linen, [RW / 2 - 0.55, 0.55, z], 'sofa'));
+  box(0.7, 0.14, 1.0, std('#faf8f4', { roughness: 1 }), [RW / 2 - 0.55, 0.49, 0.2], 'sofa');
+  box(0.7, 0.14, 1.0, std('#faf8f4', { roughness: 1 }), [RW / 2 - 0.55, 0.49, 1.15], 'sofa');
+  // door on the left wall near the front, with handle, door stop and a hook rail
+  box(0.06, 2.05, 0.9, std('#efe9df'), [-RW / 2 + 0.06, 1.025, 1.65]);
+  box(0.03, 0.03, 0.14, std('#cfcfcf', { metalness: 0.8, roughness: 0.25 }), [-RW / 2 + 0.12, 1.0, 1.3], 'door_handle');
+  cyl(0.025, 0.025, 0.08, std('#cfcfcf', { metalness: 0.8, roughness: 0.25 }), [-RW / 2 + 0.11, 1.0, 1.24], 'door_handle', [0, 0, Math.PI / 2]);
+  cyl(0.025, 0.03, 0.06, std('#9a9a9a', { metalness: 0.5 }), [-RW / 2 + 0.6, 0.03, 0.95], 'door_stop');
+  box(0.03, 0.1, 0.75, oak, [-RW / 2 + 0.07, 1.6, 0.55], 'hook_rail');
+  [0.3, 0.5, 0.7, 0.9].map((z) => z - 0.05).forEach((z) => box(0.08, 0.02, 0.02, std('#d0d0d0', { metalness: 0.8, roughness: 0.3 }), [-RW / 2 + 0.12, 1.58, z], 'hook_rail'));
+  // warm daylight through the window
+  const lights = new THREE.Group();
+  lights.add(new THREE.HemisphereLight('#fff8ee', '#d8c3a5', 1.4));
+  const sun = new THREE.DirectionalLight('#fff1d6', 2.4);
+  sun.position.set(-1.5, 4.5, -6); sun.target.position.set(0.5, 0, 0.8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 15 });
+  lights.add(sun, sun.target);
+  const fill = new THREE.PointLight('#ffffff', 6, 8); fill.position.set(0, 2.4, 1.2); lights.add(fill);
+  g.add(lights);
+  return { group: g, clickables };
+}
+
 export function mount(container, opts = {}) {
   const width = () => container.clientWidth, height = () => container.clientHeight;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -165,6 +297,10 @@ export function mount(container, opts = {}) {
   scene.add(shell); scene.add(inst.group);
   inst.group.traverse((o) => { if (o.isMesh) o.castShadow = true; });
 
+  const room = makeRoom();
+  room.group.visible = false;
+  scene.add(room.group);
+
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 3.8, 0);
   controls.enableDamping = true;
@@ -191,10 +327,87 @@ export function mount(container, opts = {}) {
       g.traverse((o) => { if (o.isMesh) { o.material.opacity = (o.material.userData.base ?? 1) * reveal * (on ? 1 : 0.08); o.material.depthWrite = on && reveal > 0.95; } });
     });
   }
+  // ---------------- view switching: building <-> room
+  let view = 'building', saved = null, hovered = null, selected = null;
+  const onItem = opts.onItem || (() => {});
+  const raycaster = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function pick(ev, objects) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    return raycaster.intersectObjects(objects, true)[0] || null;
+  }
+  function glow(mesh, on, strong) {
+    if (!mesh) return;
+    const targets = mesh.userData.item ? room.clickables.filter((m) => m.userData.item === mesh.userData.item) : [mesh];
+    targets.forEach((m) => {
+      if (!m.material.emissive) return;
+      if (m.userData.baseEmissive === undefined) m.userData.baseEmissive = m.material.emissive.getHex();
+      if (!m.material.userData.cloned) { m.material = m.material.clone(); m.material.userData.cloned = true; }
+      m.material.emissive.setHex(on ? (strong ? 0x3d5afe : 0x8ea2ff) : m.userData.baseEmissive);
+      m.material.emissiveIntensity = on ? (strong ? 0.55 : 0.35) : 1;
+    });
+  }
+  function enterRoom() {
+    if (view === 'room') return;
+    saved = { pos: camera.position.clone(), target: controls.target.clone(), auto: controls.autoRotate, min: controls.minDistance, max: controls.maxDistance, maxPolar: controls.maxPolarAngle, fov: camera.fov };
+    view = 'room';
+    shell.visible = false; inst.group.visible = false; ground.visible = false; sun.visible = false;
+    room.group.visible = true;
+    controls.autoRotate = false;
+    controls.minDistance = 0.6; controls.maxDistance = 3.2;
+    controls.minPolarAngle = Math.PI * 0.3; controls.maxPolarAngle = Math.PI * 0.62;
+    controls.minAzimuthAngle = -Math.PI * 0.42; controls.maxAzimuthAngle = Math.PI * 0.42;
+    controls.target.set(0, 1.25, -0.6);
+    camera.fov = 55; camera.updateProjectionMatrix();
+    camera.position.set(0.2, 1.5, 2.3);
+    controls.update();
+    onChange({ view: 'room', playing: false });
+  }
+  function exitRoom() {
+    if (view !== 'room') return;
+    view = 'building';
+    glow(selected, false); glow(hovered, false); selected = hovered = null;
+    room.group.visible = false; shell.visible = true; ground.visible = true; sun.visible = true;
+    controls.minPolarAngle = 0; controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
+    controls.minDistance = saved.min; controls.maxDistance = saved.max; controls.maxPolarAngle = saved.maxPolar;
+    camera.fov = saved.fov; camera.updateProjectionMatrix();
+    camera.position.copy(saved.pos); controls.target.copy(saved.target);
+    controls.update();
+    onChange({ view: 'building' });
+  }
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) { down = null; return; }  // a drag, not a click
+    down = null;
+    if (view === 'building') {
+      if (reveal < 0.5 && pick(e, [shell])) enterRoom();
+      return;
+    }
+    const hit = pick(e, room.clickables);
+    glow(selected, false);
+    selected = hit ? hit.object : null;
+    if (selected) { glow(selected, true, true); onItem(selected.userData.item); } else onItem(null);
+  });
+  renderer.domElement.addEventListener('pointermove', (e) => {
+    if (e.buttons) return;
+    let target = null;
+    if (view === 'room') { const hit = pick(e, room.clickables); target = hit ? hit.object : null; }
+    else if (reveal < 0.5) { target = pick(e, [shell]) ? shell : null; }
+    renderer.domElement.style.cursor = target ? 'pointer' : '';
+    if (view === 'room') {
+      const same = target && hovered && target.userData.item === hovered.userData.item;
+      if (!same) { if (hovered && (!selected || hovered.userData.item !== selected.userData.item)) glow(hovered, false); hovered = target; if (hovered && (!selected || hovered.userData.item !== selected.userData.item)) glow(hovered, true, false); }
+      onChange({ hover: target ? target.userData.item : null });
+    }
+  });
+
   let raf = 0, lastRevealState = null;
   function frame() {
     raf = requestAnimationFrame(frame);
     controls.update();
+    if (view === 'room') { renderer.render(scene, camera); return; }
     const dist = camera.position.distanceTo(controls.target);
     const target = mode === 'shell' ? 0 : mode === 'inside' ? 1 : Math.min(1, Math.max(0, (26 - dist) / 8));
     applyReveal(target);
@@ -214,9 +427,11 @@ export function mount(container, opts = {}) {
     requestAnimationFrame(step);
   }
   return {
-    setMode(m) { mode = m; if (m === 'inside' && camera.position.distanceTo(controls.target) > 22) flyTo(18); if (m === 'shell') flyTo(28); },
-    zoomInside() { mode = 'auto'; flyTo(16); },
-    reset() { mode = 'auto'; isolated = null; controls.target.set(0, 3.8, 0); flyTo(30); },
+    enterRoom, exitRoom,
+    get view() { return view; },
+    setMode(m) { exitRoom(); mode = m; if (m === 'inside' && camera.position.distanceTo(controls.target) > 22) flyTo(18); if (m === 'shell') flyTo(28); },
+    zoomInside() { exitRoom(); mode = 'auto'; flyTo(16); },
+    reset() { exitRoom(); mode = 'auto'; isolated = null; controls.target.set(0, 3.8, 0); flyTo(30); },
     isolate(key) { isolated = isolated === key ? null : key; if (isolated && reveal < 0.5) { mode = 'inside'; flyTo(18); } return isolated; },
     togglePlay() { controls.autoRotate = !controls.autoRotate; onChange({ playing: controls.autoRotate }); return controls.autoRotate; },
     dispose() {

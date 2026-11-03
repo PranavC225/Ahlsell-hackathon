@@ -54,6 +54,9 @@ Tabs:
   A building shell textured with the elevation drawing; zooming in turns the walls to glass and reveals a
   schematic installation model (heating, return, cold water, drainage, ventilation, vent pipes, units).
   Drag to rotate, scroll to zoom, right-drag to move; legend chips isolate one system; play/pause turntable.
+  Clicking the building opens a 3D living room (modelled in code, no stock photo). Its fittings are
+  clickable and open a panel with the Ahlsell article, picture and "Buy at ahlsell.se" link plus similar
+  products (mapping in `glassmap/build_ui.py` ROOM_ITEMS, data from Ahlsell's product export).
   Source images: `ui/img/building/`. The headline numbers remain in `out/report_final.md`.
 
 The server only serves `ui/` and the project PDFs. It has no login: use private port forwarding only.
