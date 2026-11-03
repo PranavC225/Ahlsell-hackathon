@@ -1,0 +1,25 @@
+{
+ "_doc": "ETIM golden set (spec 'Tests'): realistic blueprint/tender items with the expected ETIM 10.0 class(es); a hit = any expected code in the top 3. query_en is what an upstream extraction step would produce. Expected codes chosen by the agent from ETIM class names/definitions; review welcome.",
+ "items": [
+  {"raw_text": "KV DN20 mässing", "query_en": "ball valve", "attributes": {"housing material": "brass", "nominal width (DN)": 20}, "ifc_entity": "IfcValve", "expected": ["EC011343"]},
+  {"raw_text": "Kopparrör 15 mm", "query_en": "copper pipe", "attributes": {"outer diameter": "15 mm"}, "expected": ["EC011533"]},
+  {"raw_text": "Radiator, kolumn", "query_en": "column radiator", "attributes": {}, "expected": ["EC003539"]},
+  {"raw_text": "Eluttag 2-vägs", "query_en": "socket outlet", "attributes": {}, "expected": ["EC000125"]},
+  {"raw_text": "Tvåldispenser Tork S1 vit", "query_en": "soap dispenser", "attributes": {"colour": "white"}, "expected": ["EC010549"]},
+  {"raw_text": "HÅLLARE FÖR HANDDESINFEKTION", "query_en": "hand disinfectant dispenser holder", "attributes": {}, "expected": ["EC010549"]},
+  {"raw_text": "HÅLLARE FÖR PAPPERSHANDDUKAR, KATRIN 988113", "query_en": "paper towel dispenser", "attributes": {}, "expected": ["EC010593", "EC003915"]},
+  {"raw_text": "Toalettpappershållare rostfri", "query_en": "toilet roll holder", "attributes": {"material": "stainless steel"}, "expected": ["EC010553"]},
+  {"raw_text": "Reservpappershållare", "query_en": "spare toilet roll holder", "attributes": {}, "expected": ["EC010554"]},
+  {"raw_text": "SPEGEL H600 B450", "query_en": "mirror", "attributes": {"width": "450 mm", "height": "600 mm"}, "expected": ["EC010550"]},
+  {"raw_text": "Spegelklammer för 4 mm glas", "query_en": "mirror clamp", "attributes": {}, "expected": ["EC011164"]},
+  {"raw_text": "Handdukskrok 1-krok", "query_en": "towel hook", "attributes": {}, "expected": ["EC010552"]},
+  {"raw_text": "Klädkrok", "query_en": "clothes hook", "attributes": {}, "expected": ["EC004468"]},
+  {"raw_text": "Draghandtag på insida dörr RWC, 600 mm", "query_en": "grab rail for accessible toilet", "attributes": {"length": "600 mm"}, "expected": ["EC011028", "EC011003"]},
+  {"raw_text": "Duschdraperiskena BB44 vit vinklad", "query_en": "shower curtain rail", "attributes": {"colour": "white"}, "expected": ["EC011493"]},
+  {"raw_text": "Gardinskena", "query_en": "curtain rail", "attributes": {}, "expected": ["EC012024"]},
+  {"raw_text": "Duschvägg fast 900 mm", "query_en": "fixed shower wall", "attributes": {"width": "900 mm"}, "expected": ["EC010892", "EC010038", "EC010046"]},
+  {"raw_text": "Whiteboard 1200x900", "query_en": "whiteboard", "attributes": {}, "expected": ["EC012123"]},
+  {"raw_text": "Dörrstoppare BB7470", "query_en": "door stop", "attributes": {}, "expected": ["EC012142"]},
+  {"raw_text": "Handdukshållare", "query_en": "towel holder", "attributes": {}, "expected": ["EC010551"]}
+ ]
+}

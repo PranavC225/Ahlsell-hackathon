@@ -11,3 +11,5 @@ project-*/out/
 out/cache/
 out/run_*.jsonl
 data/catalog/cache/
+data/etim/bsdd_cache.sqlite
+data/etim/class_emb.npy
