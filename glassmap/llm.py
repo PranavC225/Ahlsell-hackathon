@@ -55,6 +55,8 @@ def _key(model: str, payload) -> str:
 
 
 def log_prompt(kind: str, text: str):
+    if os.environ.get("GLASS_ANALYSIS"):  # S8 analysis prompts see gold by design; not pipeline prompts
+        return
     PROMPT_LOG.parent.mkdir(parents=True, exist_ok=True)
     with _lock, open(PROMPT_LOG, "a") as f:
         f.write(json.dumps({"step": STEP, "kind": kind, "text": text}, ensure_ascii=False) + "\n")
