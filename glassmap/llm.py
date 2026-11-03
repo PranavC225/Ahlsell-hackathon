@@ -14,7 +14,7 @@ from pathlib import Path
 
 from glassmap.config import BUDGET_STOP_USD, CACHE, COSTS_LOG, OPENROUTER_BASE_URL, PRICES
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _client = None
 STEP = os.environ.get("GLASS_STEP", "adhoc")
 # Every prompt sent is also logged (for the leakage test); only text we wrote, never keys.
@@ -129,13 +129,14 @@ def _edb():
 def embed(model: str, texts: list[str], batch: int = 256):
     """Embeddings (float32 numpy array, L2-normalised) with a per-text sqlite cache (float16)."""
     import numpy as np
-    db = _edb()
     keys = [_key(model, {"embed": t}) for t in texts]
     out: list = [None] * len(texts)
-    for i, k in enumerate(keys):
-        row = db.execute("select v from e where k=?", (k,)).fetchone()
-        if row:
-            out[i] = np.frombuffer(row[0], dtype=np.float16).astype(np.float32)
+    with _lock:
+        db = _edb()
+        for i, k in enumerate(keys):
+            row = db.execute("select v from e where k=?", (k,)).fetchone()
+            if row:
+                out[i] = np.frombuffer(row[0], dtype=np.float16).astype(np.float32)
     todo = [i for i, v in enumerate(out) if v is None]
     for s in range(0, len(todo), batch):
         idx = todo[s:s + batch]
@@ -144,10 +145,11 @@ def embed(model: str, texts: list[str], batch: int = 256):
         r = client().embeddings.create(model=model, input=[texts[i] for i in idx])
         toks = r.usage.prompt_tokens if r.usage else 0
         _log_cost(model, "embed", {"prompt_tokens": toks, "completion_tokens": 0}, toks * PRICES[model][0])
-        for i, e in zip(idx, r.data):
-            v = np.asarray(e.embedding, dtype=np.float32)
-            v /= np.linalg.norm(v) or 1.0
-            out[i] = v
-            db.execute("insert or replace into e values (?,?)", (keys[i], v.astype(np.float16).tobytes()))
-        db.commit()
+        with _lock:
+            for i, e in zip(idx, r.data):
+                v = np.asarray(e.embedding, dtype=np.float32)
+                v /= np.linalg.norm(v) or 1.0
+                out[i] = v
+                db.execute("insert or replace into e values (?,?)", (keys[i], v.astype(np.float16).tobytes()))
+            db.commit()
     return np.vstack(out) if out else np.zeros((0, 0), dtype=np.float32)
