@@ -428,3 +428,16 @@ body.impact-mode .bottom-nav { background: #151b2e; } body.impact-mode .bottom-n
 .chips-row.brands { margin-top: 2px; }
 .chips-row.brands .chip-btn { font-size: 13px; padding: 4px 11px; }
 .brands-label { font-size: 13px; align-self: center; margin-right: 2px; }
+
+/* Sources: the union on top, its three sources below, arrows pointing up into it */
+.src-tree { display: grid; }
+.src-tree-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.src-tree-top > .src-tile { grid-column: 2; }
+.src-tree-arrows { color: #7c8496; margin: 4px 0; line-height: 0; }
+.src-tree-arrows svg { width: 100%; height: auto; max-height: 120px; display: block; }
+@media (max-width: 760px) {
+  .src-tree-top { grid-template-columns: 1fr; }
+  .src-tree-top > .src-tile { grid-column: 1; }
+  .src-tree-arrows { display: none; }
+  .src-tree-leaves { grid-template-columns: 1fr; margin-top: 18px; }
+}

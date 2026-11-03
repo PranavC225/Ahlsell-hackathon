@@ -346,6 +346,22 @@
   const n = (x) => (x == null ? '–' : Number(x).toLocaleString('sv-SE'));
   const PFX = window.GLASS_CATALOG_PREFIX || { url: '', img: '' };
   const full = (s, pre) => (!s ? '' : /^https?:/.test(s) ? s : pre + s);
+  // One box on top (the union we search) fed by the source boxes below it, arrows pointing up into it.
+  function srcTree(top, leaves) {
+    const k = leaves.length, W = 1000, H = 110;
+    const lines = leaves.map((_, i) => {
+      const x0 = Math.round(((i + 0.5) / k) * W);                       // centre of leaf i
+      const x1 = k === 1 ? 500 : Math.round(345 + (i * 310) / (k - 1));  // along the bottom edge of the top box
+      return '<line x1="' + x0 + '" y1="' + H + '" x2="' + x1 + '" y2="10" marker-end="url(#srcArrow)"/>';
+    }).join('');
+    const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet" fill="none" stroke="currentColor" stroke-width="1.6">'
+      + '<defs><marker id="srcArrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">'
+      + '<path d="M1 1 L11 6 L1 11" fill="none" stroke="currentColor" stroke-width="1.6"/></marker></defs>' + lines + '</svg>';
+    return el('div', { class: 'src-tree' },
+      el('div', { class: 'src-tree-top' }, top),
+      el('div', { class: 'src-tree-arrows', 'aria-hidden': 'true', html: svg }),
+      el('div', { class: 'tasks src-tree-leaves' }, leaves));
+  }
   function sourcesView() {
     const S = D.sources, P = S.products || null;
     const card = (ic, num, title, text, cls) => el('div', { class: 'src-tile ' + (cls || '') }, el('span', { class: 'task-ico' }, icon(ic, 30)),
@@ -368,11 +384,11 @@
           onclick: () => { ui.catBrand = ui.catBrand === b ? '' : b; render(); scrollRes(); } }, b))) : null,
       el('div', { id: 'catres' }),
       band2('What we search in.',
-        el('div', { class: 'tasks' },
-          card('db', n(S.catalog_total), 'Articles we search', 'Everything below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
-          P ? card('tag', n(P.articles), 'Ahlsell product export', 'Hardware and fittings (beslag och inredning), exported ' + P.date + '. Brand, E-nummer, RSK-nummer, ETIM features, measures, pictures and links to ahlsell.se.', 'new') : null,
-          card('cloud', n(S.index_docs), 'Shared search index', 'The hackathon\'s Azure AI Search index: the same export plus special-order articles from the quotes. Brand, E-nummer and RSK-nummer are searchable there too.'),
-          card('list', n(S.artikellista), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range' + (P ? ', ' + n(P.overlap_artikellista) + ' of them also in the export' : '') + '.')),
+        srcTree(
+          card('db', n(S.catalog_total), 'Articles we search', 'The three sources below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
+          [P ? card('tag', n(P.articles), 'Ahlsell product export', 'Hardware and fittings (beslag och inredning), exported ' + P.date + '. Brand, E-nummer, RSK-nummer, ETIM features, measures, pictures and links to ahlsell.se.', 'new') : null,
+           card('cloud', n(S.index_docs), 'Shared search index', 'The hackathon\'s Azure AI Search index: the same export plus special-order articles from the quotes. Brand, E-nummer and RSK-nummer are searchable there too.'),
+           card('list', n(S.artikellista), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range' + (P ? ', ' + n(P.overlap_artikellista) + ' of them also in the export' : '') + '.')].filter(Boolean)),
         el('div', { class: 'steps' },
           P ? step('hand', 'One category, not Ahlsell\'s whole catalogue. An article you cannot find here may still exist: soap and paper dispensers, for example, are outside the export.') : null,
           P ? step('tag', n(P.brands) + ' brands. ' + n(P.e_number) + ' articles carry an E-nummer and ' + n(P.rsk_number) + ' an RSK-nummer; ' + n(P.etim_features) + ' have ETIM features and ' + n(P.images) + ' a picture.') : null,
