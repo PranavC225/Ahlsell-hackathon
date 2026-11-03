@@ -28,7 +28,7 @@ the product export; `/ui/` duplicate removed, deploys consolidated on the base U
 ```sh
 python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js and ui/catalog.js
 python3 -m glassmap.build_ui --refresh-catalog              # new catalog data only: rebuilds ui/catalog.js + Sources counters
-python3 -m glassmap.app_server                             # http://127.0.0.1:8770/ui/
+python3 -m glassmap.app_server                             # http://127.0.0.1:8770/  (app at the root, /ui/ redirects)
 ```
 
 Design: Apple-style global top nav (bottom pill nav on narrow screens), big page titles, a scrollable

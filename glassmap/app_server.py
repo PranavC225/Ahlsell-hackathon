@@ -1,9 +1,9 @@
 """Local server for the review app: static files + the Ask chatbot endpoint.
 
   python -m glassmap.app_server [--port 8770] [--host 127.0.0.1]
-  open http://127.0.0.1:8770/ui/
+  open http://127.0.0.1:8770/
 
-Static: only ui/* and the project PDFs (project-*/**.pdf) are served. POST /api/ask answers a
+Static: ui/* is served at the root (as on the hosted site), plus the project PDFs (project-*/**.pdf). POST /api/ask answers a
 question grounded in (a) the selected tender line and its proposal, (b) a catalog search over the
 7,847-article union for the question, and (c) the run's evaluation summary. The OpenRouter key stays
 on the server (read from the environment); calls go through glassmap.llm (disk cache, cost log,
@@ -185,9 +185,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         path = unquote(urlparse(self.path).path)
-        if path in ("/", "/ui"):
-            self.send_response(302)
-            self.send_header("Location", "/ui/")
+        if path == "/ui" or path.startswith("/ui/"):          # the app lives at the root, like the hosted site
+            self.send_response(301)
+            self.send_header("Location", "/" + path[4:])
             self.end_headers()
             return
         if path == "/api/health":
@@ -195,9 +195,12 @@ class Handler(BaseHTTPRequestHandler):
         if path.endswith("/"):
             path += "index.html"
         rel = path.lstrip("/")
-        target = (ROOT / rel).resolve()
-        ok = target.is_file() and str(target).startswith(str(ROOT.resolve()) + os.sep) and (
-            rel.startswith("ui/") or (rel.startswith("project-") and target.suffix.lower() == ".pdf"))
+        ui_root = (ROOT / "ui").resolve()
+        if rel.startswith("project-") and rel.lower().endswith(".pdf"):
+            target, base = (ROOT / rel).resolve(), ROOT.resolve()
+        else:
+            target, base = (ui_root / rel).resolve(), ui_root
+        ok = target.is_file() and str(target).startswith(str(base) + os.sep)
         if not ok:
             return self._json(404, {"error": "not found"})
         data = target.read_bytes()
@@ -235,7 +238,7 @@ def main():
     a = ap.parse_args()
     threading.Thread(target=catalog, daemon=True).start()  # warm the catalog in the background
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
-    print(f"Serving on http://{a.host}:{a.port}/ui/  (Ctrl-C to stop)", flush=True)
+    print(f"Serving on http://{a.host}:{a.port}/  (Ctrl-C to stop)", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
