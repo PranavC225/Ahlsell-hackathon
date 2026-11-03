@@ -12,6 +12,8 @@ budget stop). Unauthenticated local prototype: use private port forwarding only.
 from __future__ import annotations
 
 import argparse
+import base64
+import hmac
 import json
 import mimetypes
 import os
@@ -136,6 +138,27 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):  # keep the console quiet, no document content in logs
         pass
 
+    def _authorized(self) -> bool:
+        """Optional HTTP Basic auth: set GLASS_BASIC_AUTH="user:password" (used for the Azure deployment).
+        /api/health stays open for the platform's health probe."""
+        want = os.environ.get("GLASS_BASIC_AUTH")
+        if not want or urlparse(self.path).path == "/api/health":
+            return True
+        got = self.headers.get("Authorization", "")
+        if got.startswith("Basic "):
+            try:
+                if hmac.compare_digest(base64.b64decode(got[6:]).decode("utf-8"), want):
+                    return True
+            except Exception:  # noqa: BLE001 - malformed header
+                pass
+        body = b"Login required"
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Glass catalog desk", charset="UTF-8"')
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
@@ -145,6 +168,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not self._authorized():
+            return
         path = unquote(urlparse(self.path).path)
         if path in ("/", "/ui"):
             self.send_response(302)
@@ -173,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if not self._authorized():
+            return
         if urlparse(self.path).path != "/api/ask":
             return self._json(404, {"error": "not found"})
         n = int(self.headers.get("Content-Length") or 0)
@@ -189,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=8770)
+    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8770)))
     ap.add_argument("--host", default="127.0.0.1")
     a = ap.parse_args()
     threading.Thread(target=catalog, daemon=True).start()  # warm the catalog in the background

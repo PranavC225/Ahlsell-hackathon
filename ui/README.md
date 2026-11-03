@@ -1,5 +1,10 @@
 # Glass catalog-mapping desk (S9)
 
+**Default release (hosted):** https://ahlglasswebc9a419.z1.web.core.windows.net/
+Azure Storage static website in `rg-ahl-glass` (account `ahlglasswebc9a419`, container `$web`), deployed by a
+teammate on 2026-11-03 11:52-11:54 UTC; checked byte-identical to commit d35d82c. Static hosting: every tab
+works except Ask, which needs the Python server (`python -m glassmap.app_server`). The site is public.
+
 ```sh
 python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js and ui/catalog.js
 python3 -m glassmap.app_server                             # http://127.0.0.1:8770/ui/
