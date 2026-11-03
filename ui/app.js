@@ -578,7 +578,13 @@
         el('h3', {}, main.name),
         el('p', { class: 'muted' }, main.short_description),
         el('p', { class: 'muted' }, (main.brand ? main.brand + ' · ' : '') + 'Article ' + main.article_number, main.own_brand ? el('span', { class: 'own' }, ' · Ahlsell own brand') : null),
-        el('a', { class: 'btn pill-blue', href: main.url, target: '_blank', rel: 'noopener' }, 'Buy at ahlsell.se ↗')) : el('p', {}, 'No matching Ahlsell article.'),
+        el('a', { class: 'btn pill-blue', href: main.url, target: '_blank', rel: 'noopener' }, 'Buy at ahlsell.se ↗'))
+        : (it.external || []).length ? el('div', { class: 'prod-main' }, (it.external || []).map((x) => el('div', { class: 'ext' },
+          el('span', { class: 'lineup-tag new' }, 'External shop · not Ahlsell'),
+          el('h3', {}, 'Similar ' + it.label.toLowerCase() + ' at ' + x.shop),
+          el('p', { class: 'muted' }, 'Search: "' + x.query + '"'),
+          el('a', { class: 'btn pill-outline', href: x.url, target: '_blank', rel: 'noopener' }, 'Find similar at ' + x.shop + ' ↗'))))
+        : el('p', {}, 'No matching Ahlsell article.'),
       similar.length ? el('div', { class: 'prod-similar' }, el('div', { class: 'block-label' }, 'Similar products'),
         similar.map((p) => el('a', { class: 'sim', href: p.url, target: '_blank', rel: 'noopener' },
           p.image ? el('img', { src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('span'),

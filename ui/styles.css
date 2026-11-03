@@ -466,3 +466,6 @@ body.impact-mode .bottom-nav { background: #151b2e; } body.impact-mode .bottom-n
 .sim small { color: var(--muted); }
 .sim .go { color: var(--blue); font-weight: 700; }
 @media (max-width: 980px) { .product-panel { left: 12px; right: 12px; width: auto; top: auto; max-height: 60%; } }
+.product-panel .ext { display: grid; gap: 6px; justify-items: start; }
+.product-panel .ext h3 { margin: 2px 0 0; }
+.product-panel .ext p { margin: 0 0 4px; }

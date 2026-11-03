@@ -161,26 +161,29 @@ def main(path):
     print("ui/data.js", len(rows), "rows from", name, "| ui/catalog.js", n, "articles")
 
 
-# Room items in the Building tab -> Ahlsell articles (first = suggested, rest = similar products).
-# Decor Ahlsell does not sell (chair, sofa, rug) points to a related fitting it does sell.
+# Room items in the Building tab -> Ahlsell articles (first = suggested, rest = similar products). The 3D room
+# is modelled after these products. Furniture Ahlsell does not sell links to a clearly labelled external shop.
 ROOM_ITEMS = {
-    "curtain_rail": ("Curtain rail", "", ["191924", "110917", "112871"]),
+    "curtain_rail": ("Curtain rail", "", ["191924", "191926", "110917"]),
     "window_handle": ("Window handle", "", ["107866", "173369", "110295"]),
     "shelf": ("Wall shelf", "", ["233934", "233937", "233935"]),
     "shelf_bracket": ("Shelf bracket", "", ["102649", "102648", "102650"]),
-    "mirror": ("Mirror", "Ahlsell's mirrors are rectangular; these are the closest match.", ["226184", "110257", "124157"]),
-    "picture_hook": ("Picture hook", "What holds the framed picture on the wall.", ["173527", "147649", "173560"]),
-    "drawer_handle": ("Drawer handle", "", ["125502", "152582", "173391"]),
-    "door_handle": ("Door handle", "", ["102584", "102589", "125057"]),
-    "door_stop": ("Door stop", "", ["102911", "102912", "147439"]),
-    "hook_rail": ("Hook rail", "", ["214250", "232182", "214251"]),
-    "chair": ("Chair", "Ahlsell does not sell furniture. Felt floor protectors for the chair legs:", ["173677", "173679", "192327"]),
-    "sofa": ("Sofa", "Ahlsell does not sell furniture. Floor protectors for the sofa feet:", ["192327", "173679", "173677"]),
-    "rug": ("Rug", "Ahlsell does not sell rugs. The closest product: entrance mats.", ["148426", "148427", "109798"]),
+    "mirror": ("Mirror", "Hung with four mirror clamps.", ["226184", "307998", "110257"]),
+    "picture_hook": ("Picture hook", "What holds the framed picture on the wall.", ["173560", "147649", "173527"]),
+    "drawer_handle": ("Drawer handle", "", ["125502", "125503", "173391"]),
+    "door_handle": ("Door handle", "", ["102584", "122301", "102589"]),
+    "door_stop": ("Door stop", "", ["102911", "102912", "102913"]),
+    "hook_rail": ("Hook rail", "", ["214250", "214251", "232182"]),
+}
+EXTERNAL_ITEMS = {   # not in Ahlsell's range: search at another shop, labelled as external
+    "chair": ("Wooden chair", "trästol"),
+    "sofa": ("Sofa", "soffa vit"),
+    "rug": ("Rug", "matta beige"),
 }
 
 
 def room_products() -> dict:
+    from urllib.parse import quote
     by_no = {}
     with open(PRODUCTS_FILE, encoding="utf-8") as f:
         for line in f:
@@ -196,6 +199,9 @@ def room_products() -> dict:
                               "brand": p.get("brand") or "", "url": p.get("product_url"), "image": (p.get("images") or [None])[0],
                               "own_brand": (p.get("brand") or "").lower() in ("a-collection", "basic")})
         out[key] = {"label": label, "note": note, "products": prods}
+    for key, (label, query) in EXTERNAL_ITEMS.items():
+        out[key] = {"label": label, "note": "Ahlsell doesn't sell this. Similar items at another shop:", "products": [],
+                    "external": [{"shop": "IKEA", "query": query, "url": "https://www.ikea.com/se/sv/search/?q=" + quote(query)}]}
     return out
 
 

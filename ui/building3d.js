@@ -159,6 +159,12 @@ function makeRoom() {
     g.add(mesh); return mesh;
   };
   const box = (w, h, d, mat, pos, item, rot) => add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat), item, pos, rot);
+  const tube = (pts, r, mat, item) => {
+    const path = new THREE.CurvePath();
+    for (let i = 0; i < pts.length - 1; i++) path.add(new THREE.LineCurve3(new THREE.Vector3(...pts[i]), new THREE.Vector3(...pts[i + 1])));
+    add(new THREE.Mesh(new THREE.TubeGeometry(path, pts.length * 8, r, 10, false), mat), item);
+    pts.slice(1, -1).forEach((q) => add(new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat), item, q));
+  };
   const cyl = (rt, rb, h, mat, pos, item, rot, seg) => add(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg || 24), mat), item, pos, rot);
   // floor (warm planks), rug, walls, ceiling
   const floorTex = canvasTex(512, 512, (x, w, h) => {
@@ -188,10 +194,15 @@ function makeRoom() {
   const frameMat = std('#ffffff', { roughness: 0.5 });
   [[wx, win.y1, win.x1 - win.x0 + 0.1, 0.06], [wx, win.y0, win.x1 - win.x0 + 0.1, 0.06], [wx, wy, win.x1 - win.x0, 0.04]].forEach(([x, y, w, h]) => box(w, h, 0.06, frameMat, [x, y, -RD / 2 + 0.09]));
   [win.x0, wx, win.x1].forEach((x) => box(0.05, win.y1 - win.y0, 0.06, frameMat, [x, wy, -RD / 2 + 0.09]));
-  box(0.03, 0.14, 0.04, std('#d9d9d9', { metalness: 0.6, roughness: 0.3 }), [wx + 0.09, wy - 0.15, -RD / 2 + 0.14], 'window_handle');
+  const whiteGloss = std('#fbfbfb', { roughness: 0.35 });
+  box(0.05, 0.1, 0.012, whiteGloss, [wx + 0.09, wy - 0.15, -RD / 2 + 0.125], 'window_handle');     // base plate
+  box(0.022, 0.022, 0.05, whiteGloss, [wx + 0.09, wy - 0.15, -RD / 2 + 0.15], 'window_handle');    // neck
+  box(0.03, 0.12, 0.022, whiteGloss, [wx + 0.09, wy - 0.15, -RD / 2 + 0.18], 'window_handle');     // T grip
   // curtain rail + sheer curtains (wavy, translucent)
-  cyl(0.018, 0.018, 3.4, std('#f5f5f5', { metalness: 0.3, roughness: 0.4 }), [wx - 0.1, 2.62, -RD / 2 + 0.22], 'curtain_rail', [0, 0, Math.PI / 2], 12);
-  [-1.75, 1.75].forEach((dx) => box(0.04, 0.05, 0.16, std('#eeeeee'), [wx - 0.1 + dx * 0.97, 2.64, -RD / 2 + 0.15], 'curtain_rail'));
+  const railMat = std('#f7f7f7', { roughness: 0.3, metalness: 0.1 });
+  const zr = -RD / 2 + 0.22, zw = -RD / 2 + 0.06, xl = wx - 1.8, xr = wx + 1.6;
+  tube([[xl, 2.62, zw], [xl, 2.62, zr], [xr, 2.62, zr], [xr, 2.62, zw]], 0.014, railMat, 'curtain_rail');
+  [xl + 0.25, wx - 0.1, xr - 0.25].forEach((x) => box(0.035, 0.05, 0.03, std('#c9ccd1', { metalness: 0.6, roughness: 0.35 }), [x, 2.64, zw + 0.02], 'curtain_rail'));  // wall brackets
   const sheer = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.62, side: THREE.DoubleSide, emissive: '#fff6e6', emissiveIntensity: 0.25 });
   [[-2.2, -1.0], [-0.5, 1.1]].forEach(([a, b]) => {
     const geo = new THREE.PlaneGeometry(b - a, 2.55, 48, 1);
@@ -203,8 +214,13 @@ function makeRoom() {
   // wall shelves (oak) with brackets, vase with dry grass, small plant, frames
   const oak = std('#b98b5e', { roughness: 0.6 });
   [[1.65, 2.05], [1.65, 1.45]].forEach(([x, y]) => {
-    box(1.3, 0.035, 0.24, oak, [x + 0.35, y, -RD / 2 + 0.17], 'shelf');
-    [x - 0.15, x + 0.85].forEach((bx) => box(0.025, 0.14, 0.16, std('#efefef'), [bx, y - 0.085, -RD / 2 + 0.13], 'shelf_bracket'));
+    box(1.0, 0.03, 0.25, std('#f6f6f3', { roughness: 0.55 }), [x + 0.35, y, -RD / 2 + 0.175], 'shelf');
+    [x - 0.05, x + 0.75].forEach((bx) => {
+      const bm = std('#f2f2f2', { roughness: 0.4 });
+      box(0.018, 0.2, 0.012, bm, [bx, y - 0.115, -RD / 2 + 0.06], 'shelf_bracket');                  // vertical arm on the wall
+      box(0.018, 0.012, 0.2, bm, [bx, y - 0.021, -RD / 2 + 0.15], 'shelf_bracket');                  // horizontal arm under the shelf
+      box(0.014, 0.012, 0.2, bm, [bx, y - 0.09, -RD / 2 + 0.11], 'shelf_bracket', [Math.PI / 4.2, 0, 0]);  // diagonal brace
+    });
   });
   cyl(0.05, 0.07, 0.18, std('#d8c3a5'), [1.75, 2.16, -RD / 2 + 0.17], null);
   for (let i = 0; i < 9; i++) cyl(0.004, 0.004, 0.45, std('#d9c08a'), [1.75 + (i - 4) * 0.012, 2.45, -RD / 2 + 0.17], null, [0, 0, (i - 4) * 0.06], 4);
@@ -214,16 +230,19 @@ function makeRoom() {
   box(0.3, 0.22, 0.015, std('#e3d6c2'), [1.75, 1.62, -RD / 2 + 0.135]);
   box(0.26, 0.3, 0.02, std('#efefef'), [2.2, 1.63, -RD / 2 + 0.12]);
   // framed picture on the right wall
+  box(0.02, 0.05, 0.035, std('#fbfaf6'), [RW / 2 - 0.06, 2.3, -1.2], 'picture_hook');               // the hook
+  tube([[RW / 2 - 0.08, 2.17, -1.48], [RW / 2 - 0.075, 2.29, -1.2], [RW / 2 - 0.08, 2.17, -0.92]], 0.003, std('#9aa0a8', { metalness: 0.6 }), 'picture_hook');
   box(0.03, 0.85, 0.62, std('#a27a52'), [RW / 2 - 0.07, 1.75, -1.2], 'picture_hook');
   box(0.02, 0.75, 0.52, std('#f6f3ee'), [RW / 2 - 0.09, 1.75, -1.2], 'picture_hook');
   box(0.01, 0.5, 0.3, std('#d4c7b3'), [RW / 2 - 0.1, 1.78, -1.2], 'picture_hook');
   // round mirror on the left wall
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.03, 48), std('#c8b190', { roughness: 0.5 })), 'mirror', [-RW / 2 + 0.07, 1.85, -1.55], [0, 0, Math.PI / 2]);
-  add(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.032, 48), new THREE.MeshStandardMaterial({ color: '#e9eff5', metalness: 0.15, roughness: 0.12, emissive: '#cfd8e2', emissiveIntensity: 0.35 })), 'mirror', [-RW / 2 + 0.08, 1.85, -1.55], [0, 0, Math.PI / 2]);
+  box(0.008, 0.6, 0.6, new THREE.MeshStandardMaterial({ color: '#e9eff5', metalness: 0.15, roughness: 0.1, emissive: '#cfd8e2', emissiveIntensity: 0.35 }), [-RW / 2 + 0.06, 1.75, -1.55], 'mirror');
+  [[0.31, 0.2], [0.31, -0.2], [-0.31, 0.2], [-0.31, -0.2]].forEach(([dy, dz]) => box(0.016, 0.03, 0.05, std('#c4c8ce', { metalness: 0.7, roughness: 0.3 }), [-RW / 2 + 0.065, 1.75 + dy, -1.55 + dz], 'mirror'));
   // low sideboard on the left with drawer handles, plant on it
   const dark = std('#6b4a2e', { roughness: 0.6 });
   box(0.42, 0.5, 1.8, dark, [-RW / 2 + 0.27, 0.25, -0.6]);
-  [-1.15, -0.6, -0.05].forEach((z) => box(0.02, 0.025, 0.16, std('#c8c8c8', { metalness: 0.7, roughness: 0.3 }), [-RW / 2 + 0.49, 0.38, z], 'drawer_handle'));
+  const nickel = std('#c9ccd0', { metalness: 0.75, roughness: 0.3 });
+  [-1.15, -0.6, -0.05].forEach((z) => tube([[-RW / 2 + 0.48, 0.38, z - 0.065], [-RW / 2 + 0.52, 0.38, z - 0.045], [-RW / 2 + 0.52, 0.38, z + 0.045], [-RW / 2 + 0.48, 0.38, z + 0.065]], 0.007, nickel, 'drawer_handle'));
   cyl(0.13, 0.1, 0.22, std('#c0703f'), [-RW / 2 + 0.3, 0.61, -0.25]);
   for (let i = 0; i < 9; i++) {
     const leaf = add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), std(i % 2 ? '#3f6b3a' : '#557f45')), null, [-RW / 2 + 0.3 + Math.sin(i * 1.7) * 0.18, 0.95 + i * 0.07, -0.25 + Math.cos(i * 1.7) * 0.18]);
@@ -254,9 +273,9 @@ function makeRoom() {
   box(0.06, 2.05, 0.9, std('#efe9df'), [-RW / 2 + 0.06, 1.025, 1.65]);
   box(0.03, 0.03, 0.14, std('#cfcfcf', { metalness: 0.8, roughness: 0.25 }), [-RW / 2 + 0.12, 1.0, 1.3], 'door_handle');
   cyl(0.025, 0.025, 0.08, std('#cfcfcf', { metalness: 0.8, roughness: 0.25 }), [-RW / 2 + 0.11, 1.0, 1.24], 'door_handle', [0, 0, Math.PI / 2]);
-  cyl(0.025, 0.03, 0.06, std('#9a9a9a', { metalness: 0.5 }), [-RW / 2 + 0.6, 0.03, 0.95], 'door_stop');
-  box(0.03, 0.1, 0.75, oak, [-RW / 2 + 0.07, 1.6, 0.55], 'hook_rail');
-  [0.3, 0.5, 0.7, 0.9].map((z) => z - 0.05).forEach((z) => box(0.08, 0.02, 0.02, std('#d0d0d0', { metalness: 0.8, roughness: 0.3 }), [-RW / 2 + 0.12, 1.58, z], 'hook_rail'));
+  cyl(0.024, 0.032, 0.05, std('#8f8fa3', { roughness: 0.9 }), [-RW / 2 + 0.6, 0.025, 0.95], 'door_stop');
+  box(0.03, 0.08, 0.6, std('#e4c99d', { roughness: 0.7 }), [-RW / 2 + 0.07, 1.6, 0.55], 'hook_rail');
+  [0.33, 0.48, 0.63, 0.78].forEach((z) => tube([[-RW / 2 + 0.09, 1.6, z], [-RW / 2 + 0.15, 1.6, z], [-RW / 2 + 0.17, 1.64, z]], 0.006, std('#d6d9dd', { metalness: 0.85, roughness: 0.25 }), 'hook_rail'));
   // warm daylight through the window
   const lights = new THREE.Group();
   lights.add(new THREE.HemisphereLight('#fff8ee', '#d8c3a5', 1.4));
