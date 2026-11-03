@@ -1,0 +1,23 @@
+{
+ "_doc": "Hand labels for the S3 parser check (agent-labelled from the requirement text only). product_type: acceptable Swedish lemmas; brand: acceptable brand strings (lower case, substring match), null = no brand; numbers: every article-number-like token in the text.",
+ "p1-duschvagg-square": {"product_type": ["duschvägg"], "brand": ["gustavsberg"], "numbers": []},
+ "p1-handdukskrok-4": {"product_type": ["handdukskrok", "handdukshängare"], "brand": ["a-collection", "basic"], "numbers": []},
+ "p1-armstod": {"product_type": ["toalettarmstöd", "armstöd"], "brand": ["beslag design", "beslagdesign"], "numbers": ["40134"]},
+ "p1-papperskorg": {"product_type": ["papperskorg"], "brand": ["intra"], "numbers": []},
+ "p1-kommod": {"product_type": ["kommod"], "brand": ["isella"], "numbers": []},
+ "p2-tvaldispenser": {"product_type": ["tvåldispenser"], "brand": ["tork"], "numbers": []},
+ "p2-draghandtag": {"product_type": ["draghandtag"], "brand": ["byggbeslag"], "numbers": []},
+ "p2-hylla": {"product_type": ["hylla", "badrumshylla"], "brand": ["byggbeslag"], "numbers": []},
+ "p2-kladkrok": {"product_type": ["klädkrok", "krok", "handdukskrok"], "brand": ["beslagsdesign", "beslag design"], "numbers": []},
+ "p2-redskapshallare": {"product_type": ["redskapshållare", "redskapsskena", "skena med redskapshållare"], "brand": ["habo"], "numbers": []},
+ "p2-vaggskap": {"product_type": ["väggskåp"], "brand": null, "numbers": []},
+ "p3-382-2": {"product_type": ["hållare för soppåsar", "soppåshållare", "papperskorg"], "brand": ["byggbeslag"], "numbers": ["22005797"]},
+ "p3-382-21-988113": {"product_type": ["pappershanddukshållare", "handduksskåp", "hållare för pappershanddukar"], "brand": ["katrin"], "numbers": ["988113", "22007992"]},
+ "p3-382-16": {"product_type": ["toalettpappershållare", "hållare för toalettpapper"], "brand": ["byggbeslag"], "numbers": ["22010242"]},
+ "p3-382-17": {"product_type": ["reservpappershållare"], "brand": null, "numbers": ["22012223"]},
+ "p3-381-1": {"product_type": ["krok", "skolkrok"], "brand": ["byggbeslag"], "numbers": []},
+ "p3-385-0-22005022": {"product_type": ["spegel"], "brand": null, "numbers": ["22005022"]},
+ "p4-kl2": {"product_type": ["kroklist"], "brand": ["byggbeslag"], "numbers": []},
+ "p4-gardinskena": {"product_type": ["gardinskena"], "brand": null, "numbers": []},
+ "p4-skrivtavla": {"product_type": ["skrivtavla", "whiteboard"], "brand": null, "numbers": []}
+}
