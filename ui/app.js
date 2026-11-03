@@ -12,7 +12,7 @@
     tab: 'review', selected: D.rows[0] && D.rows[0].id, q: '', band: 'all', project: 'all', evalOn: false,
     askLine: null, askModel: 'gpt-5.4-mini', thread: [], askBusy: false,
     noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', catQ: '', catOwn: false, catSrc: 'all', catBrand: '',
-    reviewing: false, bpProject: null, cat: 'all',
+    reviewing: false, bpProject: null, cat: 'all', roomProject: null, room: null, roomFloor: 'all', roomQ: '', roomAll: false, roomPlan: null,
   };
   const $view = document.getElementById('view');
   const byId = Object.fromEntries(D.rows.map((r) => [r.id, r]));
@@ -171,8 +171,137 @@
     if (!rows.find((r) => r.id === ui.selected) && rows[0]) ui.selected = rows[0].id;
     go('review');
   }
+  // ------------------------------------------------------------------ rooms (project -> rooms -> items with quantities)
+  const ROOMS = D.rooms || {};
+  const FLOOR_NAMES = { 0: 'Floor 0', 1: 'Floor 1', 2: 'Floor 2', 3: 'Floor 3' };
+  function openProject(k) {
+    if (ROOMS[k]) { Object.assign(ui, { roomProject: k, room: null, roomFloor: 'all', roomQ: '', reviewing: false }); go('review'); window.scrollTo(0, 0); }
+    else startReview({ project: k, band: 'all', cat: 'all' });
+  }
+  function qtyBadge(it) {
+    return el('span', { class: 'qty' + (it.assumed ? ' assumed' : '') , title: it.assumed ? 'No count in the document: 1 per room assumed' : 'Count stated in the room description' },
+      el('b', {}, it.qty), el('small', {}, it.assumed ? 'st · assumed' : 'st'));
+  }
+  function roomCountSummary(r) {
+    const n = r.items.reduce((a, it) => a + it.qty, 0);
+    return r.items.length ? r.items.length + (r.items.length === 1 ? ' item' : ' items') + ' · ' + n + ' pcs' : 'No fittings listed';
+  }
+  function projectRoomsView() {
+    const P = ROOMS[ui.roomProject];
+    const floors = [...new Set(P.rooms.map((r) => r.floor))].filter((f) => f != null).sort();
+    const planFor = (f) => { const r = P.rooms.find((x) => x.floor === f && x.plans.length); return r ? P.plans[r.plans[0].plan] : null; };
+    const q = (ui.roomQ || '').toLowerCase();
+    const shown = P.rooms.filter((r) => (ui.roomFloor === 'all' || r.floor === ui.roomFloor) && (ui.roomAll || r.items.length) &&
+      (!q || (r.code + ' ' + r.name + ' ' + r.items.map((i) => i.text).join(' ')).toLowerCase().includes(q)));
+    const withItems = P.rooms.filter((r) => r.items.length).length;
+    const fmt = (v) => (v == null ? '–' : Number.isInteger(v) ? v : v.toFixed(1));
+    return el('div', {},
+      crumb(['Review', projName(ui.roomProject)], () => { ui.roomProject = null; render(); }),
+      pageTitle(projName(ui.roomProject), P.rooms.length + ' rooms in the room description · ' + withItems + ' with fittings. Pick a room to see what it needs and where it is.'),
+      lineup([{ name: 'All floors', pic: productArt('other'), active: ui.roomFloor === 'all', tag: P.rooms.filter((r) => r.items.length).length + ' rooms', onclick: () => { ui.roomFloor = 'all'; render(); } }]
+        .concat(floors.map((f) => { const pl = planFor(f); return { name: FLOOR_NAMES[f] || 'Floor ' + f, pic: paperArt(pl && pl.img), active: ui.roomFloor === f,
+          tag: P.rooms.filter((r) => r.floor === f && r.items.length).length + ' rooms', tagCls: 'new', onclick: () => { ui.roomFloor = f; render(); } }; })), 'Floors'),
+      el('div', { class: 'bar-simple' },
+        el('input', { type: 'search', class: 'search-sm', value: ui.roomQ || '', placeholder: 'Find a room or item', oninput: (e) => { ui.roomQ = e.target.value; const g = document.getElementById('room-grid'); if (g) { render(); const i = document.querySelector('.bar-simple input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }),
+        el('button', { type: 'button', class: 'chip-btn' + (ui.roomAll ? ' on' : ''), onclick: () => { ui.roomAll = !ui.roomAll; render(); } }, 'Include rooms without fittings'),
+        el('button', { type: 'button', class: 'btn pill-outline', onclick: () => startReview({ project: ui.roomProject, band: 'all', cat: 'all' }) }, 'See all tender lines')),
+      el('div', { class: 'room-grid', id: 'room-grid' }, shown.map((r) => el('button', { type: 'button', class: 'room-card', onclick: () => { ui.room = r.code; render(); window.scrollTo(0, 0); } },
+        el('div', { class: 'room-code' }, r.code, r.plans.length ? el('span', { class: 'pin', title: 'Located on the floor plan' }, '◉') : null),
+        el('div', { class: 'room-name' }, r.name),
+        el('div', { class: 'muted' }, roomCountSummary(r)),
+        el('div', { class: 'room-chips' }, r.items.slice(0, 4).map((it) => el('span', { class: 'chip' + (it.line_id ? ' mapped' : '') }, it.qty + '× ' + it.text.replace(/\s*\(Vb\)/i, '').slice(0, 26))),
+          r.items.length > 4 ? el('span', { class: 'chip' }, '+' + (r.items.length - 4)) : null)))),
+      band2('Totals across rooms.',
+        el('p', { class: 'muted' }, 'Fittings we can tie to a tender line, summed over the rooms, next to the customer\'s own count and what the specialist quoted.'),
+        el('div', { class: 'card' }, el('table', { class: 'metrics' },
+          el('thead', {}, el('tr', {}, ['Item', 'Rooms', 'From the room description', "Customer's count", 'Specialist quoted', ''].map((h) => el('th', {}, h)))),
+          el('tbody', {}, P.totals.map((t) => {
+            const diff = t.quoted != null && t.qty !== t.quoted;
+            return el('tr', {}, el('td', {}, t.label), el('td', {}, t.rooms),
+              el('td', {}, el('b', {}, fmt(t.qty)), t.assumed ? el('small', { class: 'muted' }, ' (' + t.assumed + ' assumed)') : null),
+              el('td', {}, fmt(t.customer)), el('td', {}, fmt(t.quoted), diff ? el('span', { class: 'flag' }, ' differs') : null),
+              el('td', {}, el('button', { type: 'button', class: 'btn', onclick: () => startReview({ project: ui.roomProject, band: 'all', cat: 'all', selected: t.line_id }) }, 'Open line')));
+          })))),
+        el('p', { class: 'muted', style: 'margin-top:12px' }, 'Where the room description is short of the counts (e.g. KL1), some rooms name the hook rail without a count, or the rest is listed in the client\'s Typrum standard, which is not in the pack.')));
+  }
+  function roomView() {
+    const P = ROOMS[ui.roomProject];
+    const idx = P.rooms.findIndex((r) => r.code === ui.room);
+    const r = P.rooms[idx];
+    const list = P.rooms.filter((x) => x.items.length || ui.roomAll);
+    const li = list.findIndex((x) => x.code === r.code);
+    const nav = (d) => { const n = list[li + d]; if (n) { ui.room = n.code; render(); } };
+    if (!ui.roomPlan || !r.plans.find((p) => p.plan === ui.roomPlan)) ui.roomPlan = r.plans[0] && r.plans[0].plan;
+    const pl = r.plans.find((p) => p.plan === ui.roomPlan);
+    const plan = pl && P.plans[pl.plan];
+    const items = r.items.map((it) => {
+      const row = it.line_id && byId[it.line_id];
+      const c = row && cand(row, row.judge.article_no);
+      return el('div', { class: 'room-item' },
+        qtyBadge(it),
+        el('div', {},
+          el('div', { class: 'art-name' }, it.text),
+          it.by_client ? el('span', { class: 'chip' }, 'Supplied by the client (Vb)') : null,
+          row ? el('div', { class: 'muted' }, el('span', { class: 'dot-band ' + band(row) }), ' ',
+            c ? 'Suggested: ' + c.name + ' · ' + c.article_no : DECISION_TEXT[row.judge.decision]) : el('div', { class: 'muted' }, 'Not mapped to a tender line yet'),
+        ),
+        row ? el('button', { type: 'button', class: 'btn pill-outline', onclick: () => startReview({ project: ui.roomProject, band: 'all', cat: 'all', selected: row.id }) }, 'Open line')
+          : el('button', { type: 'button', class: 'btn', onclick: () => go('sources', { catQ: it.text.split(/[ ,]/)[0].toLowerCase() }) }, 'Search catalog'));
+    });
+    return el('div', {},
+      crumb(['Review', projName(ui.roomProject), r.code + ' ' + r.name], () => { ui.room = null; render(); }),
+      el('div', { class: 'room-head' },
+        el('div', {}, el('h1', { class: 'room-title' }, r.name), el('p', { class: 'muted' }, 'Room ' + r.code + (r.floor != null ? ' · floor ' + r.floor : '') + ' · ' + roomCountSummary(r) + ' · room description p. ' + r.page + ' ',
+          el('a', { href: pdfHref(P.source, r.page), target: '_blank', rel: 'noopener' }, 'open ↗'))),
+        el('div', { class: 'actions' },
+          el('button', { type: 'button', class: 'btn', disabled: li <= 0, onclick: () => nav(-1) }, '‹ Previous room'),
+          el('button', { type: 'button', class: 'btn', disabled: li >= list.length - 1, onclick: () => nav(1) }, 'Next room ›'))),
+      el('div', { class: 'room-layout' },
+        el('section', { class: 'card room-items' }, el('div', { class: 'block-label' }, 'What this room needs'),
+          items.length ? items : el('p', { class: 'muted' }, 'The room description lists no fittings for this room.')),
+        el('section', { class: 'card plan-card' },
+          el('div', { class: 'plan-head' }, el('div', { class: 'block-label' }, 'Where it is'),
+            r.plans.length > 1 ? el('div', { class: 'seg' }, r.plans.map((p) => el('button', { type: 'button', class: 'seg-btn' + (p.plan === ui.roomPlan ? ' on' : ''), onclick: () => { ui.roomPlan = p.plan; render(); } }, P.plans[p.plan].name))) : null),
+          plan ? planViewer(plan, pl, r.code)
+            : r.fallback_plan ? [el('div', { class: 'note' }, el('b', {}, 'Note'), 'Room ' + r.code + ' is not labelled on the drawings. Showing the floor plan its neighbouring rooms are on.'),
+              planViewer(P.plans[r.fallback_plan], null, r.code)]
+            : el('p', { class: 'muted' }, 'This room is not on the floor plans in the pack.'),
+          (plan || P.plans[r.fallback_plan]) ? el('p', { class: 'muted' }, 'Drawing ' + (plan || P.plans[r.fallback_plan]).name + ' · ',
+            el('a', { href: pdfHref((plan || P.plans[r.fallback_plan]).drawing, (plan || P.plans[r.fallback_plan]).page), target: '_blank', rel: 'noopener' }, 'Open the drawing ↗')) : null)));
+  }
+  function planViewer(plan, pl, code) {
+    const st = { s: pl ? 2.4 : 1, x: 0, y: 0 };
+    const img = el('img', { src: plan.img, alt: 'Floor plan ' + plan.name, draggable: 'false' });
+    const marker = pl ? el('div', { class: 'plan-marker', style: `left:${pl.x * 100}%;top:${pl.y * 100}%` }, el('span', {}, code)) : el('span');
+    const inner = el('div', { class: 'plan-inner' }, img, marker);
+    const vp = el('div', { class: 'plan-viewport' }, inner);
+    const apply = () => { inner.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.s})`; if (pl) marker.style.transform = `translate(-50%, -50%) scale(${1 / st.s})`; };
+    const center = () => {   // put the room in the middle of the viewport
+      if (!pl) { st.x = 0; st.y = (vp.clientHeight - inner.offsetHeight) / 2; apply(); return; }
+      const w = vp.clientWidth, h = inner.offsetHeight || vp.clientHeight;
+      st.x = w / 2 - pl.x * w * st.s; st.y = vp.clientHeight / 2 - pl.y * h * st.s; apply();
+    };
+    img.addEventListener('load', center);
+    setTimeout(center, 60);
+    const zoom = (f) => { const w = vp.clientWidth / 2, h = vp.clientHeight / 2; const ns = Math.min(8, Math.max(1, st.s * f)); st.x = w - (w - st.x) * ns / st.s; st.y = h - (h - st.y) * ns / st.s; st.s = ns; apply(); };
+    vp.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    let drag = null;
+    vp.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - st.x, y: e.clientY - st.y }; vp.setPointerCapture(e.pointerId); vp.classList.add('dragging'); });
+    vp.addEventListener('pointermove', (e) => { if (drag) { st.x = e.clientX - drag.x; st.y = e.clientY - drag.y; apply(); } });
+    vp.addEventListener('pointerup', () => { drag = null; vp.classList.remove('dragging'); });
+    return el('div', { class: 'plan-wrap' }, vp,
+      el('div', { class: 'plan-tools' },
+        el('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.4) }, '+'),
+        el('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.4) }, '−'),
+        el('button', { type: 'button', 'aria-label': 'Show the whole plan', onclick: () => { st.s = 1; st.x = 0; st.y = 0; apply(); } }, '⤢'),
+        pl ? el('button', { type: 'button', 'aria-label': 'Back to the room', onclick: () => { st.s = 2.4; center(); } }, '◉') : null));
+  }
+
   function reviewView() {
-    return ui.reviewing ? reviewWorkspace() : reviewHome();
+    if (ui.reviewing) return reviewWorkspace();
+    if (ui.roomProject && ui.room) return roomView();
+    if (ui.roomProject) return projectRoomsView();
+    return reviewHome();
   }
   function reviewHome() {
     const c = counts('all');
@@ -182,7 +311,7 @@
       el('span', { class: 'task-hint' }, BAND_TEXT[b].hint));
     return el('div', {},
       pageTitle('Review', 'Check the article we suggest for each tender line.'),
-      projectLineup((k) => startReview({ project: k, band: 'all', cat: 'all' }), (k) => D.rows.filter((r) => r.project === k).length + ' lines'),
+      projectLineup((k) => openProject(k), (k) => ROOMS[k] ? ROOMS[k].rooms.filter((r) => r.items.length).length + ' rooms' : D.rows.filter((r) => r.project === k).length + ' lines'),
       band2('Browse by product type.', categoryLineup((k) => startReview({ cat: k, project: 'all', band: 'all' }), D.rows)),
       band2('Work by how sure we are.', el('div', { class: 'tasks' }, task('green', 'check'), task('amber', 'eye'), task('red', 'hand')),
         el('div', { class: 'steps' },
@@ -634,7 +763,7 @@
     if (ui.tab === 'building') mountBuilding();
   }
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.tab === ui.tab) { if (ui.tab === 'review') ui.reviewing = false; if (ui.tab === 'blueprints') ui.bpProject = null; }
+    if (b.dataset.tab === ui.tab) { if (ui.tab === 'review') { ui.reviewing = false; ui.roomProject = null; ui.room = null; } if (ui.tab === 'blueprints') ui.bpProject = null; }
     go(b.dataset.tab);
   }));
   const navSearch = document.getElementById('nav-search');

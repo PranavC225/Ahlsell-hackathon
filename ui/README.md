@@ -41,6 +41,11 @@ Tabs:
   moves the line to Ready; rejecting keeps it where it is. Decisions live in memory only: reloading the page
   returns every line to its default state. "Accept all ready lines"; "Export decisions (CSV)" downloads the
   lines acted on (decision, article, source, confidence, time) as a local file.
+- **Review → project → rooms** (health centre for now): clicking the project lists its rooms (by floor), each with
+  the fittings the room description asks for and how many ("2 st"; no count = 1, marked *assumed*; "(Vb)" =
+  supplied by the client). A room page shows the floor plan with the room marked (zoom, drag), links each item to
+  its tender line, and a "Totals across rooms" table compares the room sums with the customer's count and the
+  specialist's quote. Data: `glassmap/rooms.py` (parser + plan positions), built into `ui/data.js`.
 - **Blueprints**: every project PDF, its type and page count, the lines read from it; opens the PDF.
 - **Sources**: Ahlsell's product export for hardware and fittings (`data/catalog/products/`, 6,686 articles,
   exported 2026-11-03: brand, E-nummer, RSK-nummer, ETIM features, measures, pictures, links; field guide in its

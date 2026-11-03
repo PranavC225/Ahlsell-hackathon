@@ -21,6 +21,8 @@ URL_PREFIX = "https://www.ahlsell.se/"
 IMG_PREFIX = "https://www.ahlsell.se/external-assets/"
 from glassmap.evaluate import SAME_TEXT, gold_by_id, line_correct, load, rescore, same_text_twins
 
+P4_DIR = ROOT / "project-4-health-centre"
+
 PROJECTS = {
     "p1": ("project-1-residential", "Residential, houses 2 and 10"),
     "p2": ("project-2-school", "Primary school F-6"),
@@ -154,7 +156,8 @@ def main(path):
                      "line_type": g["gold_line_type"], "note": g["specialist_note"], "failure": tax.get(o["id"])},
         })
     data = {"run": name, "metrics": metrics, "runs": runs_metrics, "taxonomy": tax_counts, "rows": rows,
-            "blueprints": blueprints(rows), "sources": sources_summary(cat, gold), "room": room_products()}
+            "blueprints": blueprints(rows), "sources": sources_summary(cat, gold), "room": room_products(),
+            "rooms": rooms_data({r["id"]: {"gold": gold[r["id"]]["gold_articles"], "text": r["requirement_text"]} for r in rows})}
     (ROOT / "ui").mkdir(exist_ok=True)
     (ROOT / "ui" / "data.js").write_text("window.GLASS_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")
     n = write_catalog_js(cat)
@@ -203,6 +206,63 @@ def room_products() -> dict:
         out[key] = {"label": label, "note": "Ahlsell doesn't sell this. Similar items at another shop:", "products": [],
                     "external": [{"shop": "IKEA", "query": query, "url": "https://www.ikea.com/se/sv/search/?q=" + quote(query)}]}
     return out
+
+
+def rooms_data(rows_by_id: dict) -> dict:
+    """Per-room items and quantities (health centre), the room's position on the floor plans, and totals
+    across rooms next to the customer's own count and the specialist's quote."""
+    from glassmap.rooms import build as build_rooms
+    rooms = build_rooms()["p4"]
+    plans = {}
+    for r in rooms:
+        for pl in r["plans"]:
+            key = f"{pl['drawing']}#{pl['page']}"
+            if key not in plans:
+                plans[key] = {"drawing": pl["drawing"], "page": pl["page"], "name": Path(pl["drawing"]).stem,
+                              "img": render_page(pl["drawing"], pl["page"], 2200, "plan")}
+            pl["plan"] = key
+    # rooms whose number is not printed on any plan: show the plan most of their neighbours (same wing+floor) are on
+    by_prefix = collections.defaultdict(collections.Counter)
+    for r in rooms:
+        for pl in r["plans"]:
+            by_prefix[r["code"][:2]][pl["plan"]] += 1
+    for r in rooms:
+        if not r["plans"] and by_prefix.get(r["code"][:2]):
+            r["fallback_plan"] = by_prefix[r["code"][:2]].most_common(1)[0][0]
+    totals = collections.defaultdict(lambda: {"rooms": 0, "qty": 0, "assumed": 0})
+    for r in rooms:
+        for it in r["items"]:
+            if it["line_id"]:
+                t = totals[it["line_id"]]
+                t["rooms"] += 1; t["qty"] += it["qty"]; t["assumed"] += it["qty"] if it["assumed"] else 0
+    customer = {}
+    with open(P4_DIR / "customer-count.csv", encoding="utf-8") as f:
+        for c in csv.DictReader(f):
+            item = c["item"].lower()
+            key = next((f"p4-kl{n}" for n in range(1, 6) if f"kl{n}" in item), None) or \
+                ("p4-gardinskena" if "gardinsken" in item else "p4-vaggfaste-handdesinfektion" if "handdesinfektion" in item else None)
+            if key:
+                customer[key] = customer.get(key, 0) + int(float(c["count"]))
+    quoted = {}
+    quote = list(csv.DictReader(open(P4_DIR / "reference-quote.csv", encoding="utf-8")))
+    for lid in totals:
+        row = rows_by_id.get(lid)
+        golds = set((row or {}).get("gold", []))
+        n = 0
+        for q in quote:
+            ref = (q["drawing_ref"] or "").strip()
+            if ref.isdigit() or ref.rstrip("A").isdigit():       # typrum item numbers count other fittings too
+                continue
+            if (lid.startswith("p4-kl") and ref.upper() == lid[3:].upper()) or (q["article_no"] and q["article_no"] in golds):
+                n += float(q["quantity"] or 0)
+        quoted[lid] = n or None
+    short = {"p4-gardinskena": "Gardinskena (curtain rail)", "p4-vaggfaste-handdesinfektion": "Väggfäste för handdesinfektion",
+             "p4-skrivtavla": "Skrivtavla (whiteboard)", "p4-spegel-omkladning": "Spegel (mirror)",
+             **{f"p4-kl{n}": f"Kroklist KL{n} ({h} krokar)" for h, n in [(2, 1), (3, 2), (4, 3), (6, 4), (12, 5)]}}
+    total_rows = [{"line_id": k, "label": short.get(k, k), **v,
+                   "customer": customer.get(k), "quoted": quoted.get(k)} for k, v in sorted(totals.items())]
+    return {"p4": {"rooms": rooms, "plans": plans, "totals": total_rows,
+                   "source": "project-4-health-centre/rumsbeskrivning.pdf"}}
 
 
 def index_count() -> int:
