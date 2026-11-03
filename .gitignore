@@ -1,3 +1,7 @@
 quoteproof/.local/
 __pycache__/
 *.pyc
+# glassmap run artefacts (reports are committed explicitly)
+out/cache/
+out/run_*.jsonl
+data/catalog/cache/
