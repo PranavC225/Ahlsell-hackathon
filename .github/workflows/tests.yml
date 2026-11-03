@@ -1,0 +1,24 @@
+# Runs the test suite on every pull request and on pushes to main, so a broken
+# change shows a red cross on the PR before anyone merges it. Spends no credit:
+# the tests run offline (no API keys are available to this workflow).
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TAKEOFF_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[dev]'
+      - run: pytest -q

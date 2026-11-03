@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TakeOff Review</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #fff; --ink: #1b1f24; --muted: #6b7280; --line: #e3e6ea;
+    --accent: #0b5fff; --ok: #1a9c5b; --warn: #d97706; --err: #d13838; --sub: #7c3aed;
+    --cold: #1e5adc; --hot: #d22828; --drain: #1e963c; --heat: #e68214; --el: #be28aa;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#0f1115; --panel:#171a21; --ink:#e7e9ee; --muted:#9aa3b2; --line:#2a2f3a; } }
+  :root[data-theme="dark"] { --bg:#0f1115; --panel:#171a21; --ink:#e7e9ee; --muted:#9aa3b2; --line:#2a2f3a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 14px/1.45 -apple-system, "Segoe UI", Inter, Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:17px; margin:0 12px 0 0; letter-spacing:.2px; }
+  header h1 span { color:var(--accent); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; border:1px solid var(--line); color:var(--muted); }
+  .badge.sub { color:var(--sub); border-color:var(--sub); }
+  .badge.ok { color:var(--ok); border-color:var(--ok); }
+  .badge.warn { color:var(--warn); border-color:var(--warn); }
+  .badge.err { color:var(--err); border-color:var(--err); }
+  button, select { font:inherit; padding:6px 10px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  .total { margin-left:auto; font-weight:600; }
+  main { display:grid; grid-template-columns: minmax(360px, 1.15fr) minmax(360px, 1fr); gap:12px; padding:12px 16px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .tabs { display:flex; gap:4px; padding:8px 10px; border-bottom:1px solid var(--line); flex-wrap:wrap; align-items:center; }
+  .tabs button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .layers { margin-left:auto; display:flex; gap:8px; font-size:12px; color:var(--muted); flex-wrap:wrap; }
+  .layers label { display:flex; gap:3px; align-items:center; cursor:pointer; }
+  #viewer { position:relative; overflow:auto; max-height:72vh; background:#fff; }
+  #viewer canvas { display:block; width:100%; height:auto; }
+  .tablist { padding:0 10px; display:flex; gap:12px; border-bottom:1px solid var(--line); }
+  .tablist button { border:none; background:none; padding:10px 2px; border-bottom:2px solid transparent; border-radius:0; color:var(--muted); }
+  .tablist button.active { color:var(--ink); border-bottom-color:var(--accent); font-weight:600; }
+  .scroll { max-height:72vh; overflow:auto; }
+  .panel.has-detail .scroll { max-height:38vh; }
+  .detail { max-height:34vh; overflow:auto; }
+  .room { border-bottom:1px solid var(--line); }
+  .room > .head { display:flex; gap:10px; align-items:center; padding:8px 12px; cursor:pointer; background:color-mix(in srgb, var(--panel) 92%, var(--ink)); font-weight:600; }
+  .room > .head .meta { margin-left:auto; color:var(--muted); font-weight:400; font-size:12px; }
+  .room > .head .chev { display:inline-block; width:14px; color:var(--muted); transition:transform .15s; }
+  .room.collapsed > .head .chev { transform:rotate(-90deg); }
+  .room.collapsed > table { display:none; }
+  .room > .head:hover { background:color-mix(in srgb, var(--panel) 86%, var(--ink)); }
+  table { width:100%; border-collapse:collapse; }
+  td, th { padding:6px 8px; text-align:left; border-top:1px solid var(--line); vertical-align:top; }
+  th { font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); border-top:none; }
+  tr.line { cursor:pointer; }
+  tr.line:hover { background:color-mix(in srgb, var(--accent) 7%, transparent); }
+  tr.line.sel { background:color-mix(in srgb, var(--accent) 14%, transparent); }
+  tr.line.rejected td { opacity:.45; text-decoration:line-through; }
+  .num { text-align:right; white-space:nowrap; font-variant-numeric: tabular-nums; }
+  .conf { display:inline-block; width:46px; height:7px; border-radius:4px; background:var(--line); position:relative; vertical-align:middle; }
+  .conf i { position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--ok); }
+  .conf.low i { background:var(--err); } .conf.mid i { background:var(--warn); }
+  .acts button { padding:2px 7px; font-size:12px; }
+  .acts button.on-ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .acts button.on-no { background:var(--err); color:#fff; border-color:var(--err); }
+  .detail { padding:12px; border-top:1px solid var(--line); font-size:13px; }
+  .detail h3 { margin:0 0 6px; font-size:14px; }
+  .detail ul { margin:4px 0 8px 18px; padding:0; }
+  .detail .alt { border:1px solid var(--line); border-radius:8px; padding:6px 8px; margin:6px 0; }
+  .detail .alt b { font-weight:600; }
+  .muted { color:var(--muted); }
+  .disc { padding:8px 12px; border-bottom:1px solid var(--line); display:flex; gap:10px; align-items:flex-start; }
+  .cal { padding:10px 12px; border-bottom:1px solid var(--line); }
+  .cal code { font-size:12px; }
+  .empty { padding:30px; text-align:center; color:var(--muted); }
+  #log { font: 12px/1.4 ui-monospace, Menlo, monospace; white-space:pre-wrap; padding:10px 12px; color:var(--muted); max-height:40vh; overflow:auto; }
+  .kbd { font-size:11px; color:var(--muted); padding:6px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Take<span>Off</span> · blueprint → BOM</h1>
+  <select id="pkg"></select>
+  <button id="analyze" class="primary">Analyse</button>
+  <span id="mode" class="badge"></span>
+  <span id="stats" class="muted"></span>
+  <span class="total" id="total"></span>
+  <button id="exp-csv">CSV</button>
+  <button id="exp-json">ERP order</button>
+  <label class="badge"><input type="checkbox" id="approved-only"> approved only</label>
+</header>
+<main>
+  <section class="panel">
+    <div class="tabs" id="pages"></div>
+    <div id="viewer"><canvas id="cv"></canvas></div>
+    <div class="kbd">Click a symbol or run on the sheet to filter the BOM to it · click a BOM line to highlight its evidence.</div>
+  </section>
+  <section class="panel">
+    <div class="tablist">
+      <button data-tab="bom" class="active">Bill of materials</button>
+      <button data-tab="disc">Discrepancies <span id="disc-n" class="badge"></span></button>
+      <button data-tab="offer">Offers <span id="offer-n" class="badge"></span></button>
+      <button data-tab="cal">Scale & triage</button>
+      <button data-tab="log">Log</button>
+    </div>
+    <div class="scroll" id="tab-bom"></div>
+    <div class="scroll" id="tab-disc" hidden></div>
+    <div class="scroll" id="tab-offer" hidden></div>
+    <div class="scroll" id="tab-cal" hidden></div>
+    <div class="scroll" id="tab-log" hidden><div id="log">Run “Analyse” to see the pipeline log.</div></div>
+    <div class="detail" id="detail" hidden></div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const state = { pkg: null, bom: null, page: null, img: null, sel: null, filter: null, collapsed: new Set(), layers: { rooms: true, symbols: true, labels: true, runs: true, dims: true } };
+const RUN_COLORS = { cold_water: '#1e5adc', hot_water: '#d22828', drain: '#1e963c', heating: '#e68214', power: '#be28aa', lighting: '#be28aa' };
+const sek = n => n == null ? '' : n.toLocaleString('sv-SE', { maximumFractionDigits: 0 }) + ' kr';
+
+async function api(path, opts) { const r = await fetch(path, opts); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText); return r.json(); }
+
+async function loadPackages() {
+  const d = await api('/api/packages');
+  $('#mode').textContent = d.mode === 'claude' ? 'Claude vision' : 'reference mode (no API key)';
+  $('#mode').className = 'badge ' + (d.mode === 'claude' ? 'ok' : 'warn');
+  $('#pkg').innerHTML = d.packages.map(p => `<option value="${p.name}">${p.project}${p.analysed ? '' : ' (not analysed)'}</option>`).join('');
+  state.pkg = $('#pkg').value;
+  const cur = d.packages.find(p => p.name === state.pkg);
+  if (cur && cur.analysed) await loadBom(); else render();
+}
+
+async function analyse() {
+  $('#analyze').disabled = true; $('#analyze').textContent = 'Analysing…';
+  try { const r = await api(`/api/analyze/${state.pkg}`, { method: 'POST' }); $('#log').textContent = r.log.join('\n'); await loadBom(); }
+  catch (e) { alert(e.message); }
+  finally { $('#analyze').disabled = false; $('#analyze').textContent = 'Analyse'; }
+}
+
+async function loadBom() {
+  state.bom = await api(`/api/bom/${state.pkg}`);
+  state.sel = null; state.filter = null;
+  const imgPages = state.bom.pages.filter(p => p.kind === 'image' && state.bom.extractions.some(e => e.page_id === p.page_id));
+  state.page = imgPages[0]?.page_id || null;
+  render();
+}
+
+function render() {
+  const b = state.bom;
+  if (!b) { $('#tab-bom').innerHTML = '<div class="empty">No analysis yet for this package.</div>'; $('#pages').innerHTML = ''; return; }
+  $('#stats').textContent = `${b.lines.length} lines · ${b.rooms.length} rooms · ${b.lines.filter(l => l.match && l.match.is_substitution).length} substitutions`;
+  renderTotal();
+  renderPages(); renderBom(); renderDisc(); renderOffers(); renderCal(); renderDetail();
+}
+function renderTotal() {
+  const b = state.bom, appr = b.lines.filter(l => l.status === 'approved').reduce((s, l) => s + (l.total_sek || 0), 0);
+  $('#total').textContent = `${sek(b.total_sek)} total · ${sek(appr)} approved`;
+}
+
+// ---------------------------------------------------------------- sheet viewer
+function renderPages() {
+  const ex = state.bom.extractions;
+  $('#pages').innerHTML = ex.map(e => `<button data-p="${e.page_id}" class="${e.page_id === state.page ? 'active' : ''}">${e.page_id}</button>`).join('') +
+    `<div class="layers">${Object.keys(state.layers).map(k => `<label><input type="checkbox" data-layer="${k}" ${state.layers[k] ? 'checked' : ''}>${k}</label>`).join('')}</div>`;
+  $('#pages').querySelectorAll('button').forEach(btn => btn.onclick = () => { state.page = btn.dataset.p; state.filter = null; renderPages(); renderBom(); });
+  $('#pages').querySelectorAll('input[data-layer]').forEach(cb => cb.onchange = () => { state.layers[cb.dataset.layer] = cb.checked; draw(); });
+  const img = new Image();
+  img.onload = () => { state.img = img; draw(); };
+  img.src = `/api/page/${state.pkg}/${state.page}`;
+}
+function ext() { return state.bom.extractions.find(e => e.page_id === state.page); }
+function evidenceIds() {
+  if (!state.sel) return null;
+  const l = state.bom.lines.find(x => x.line_id === state.sel);
+  return new Set(l.evidence.filter(e => e.page_id === state.page).map(e => e.ref_id));
+}
+function draw() {
+  const cv = $('#cv'), e = ext(), img = state.img; if (!img || !e) return;
+  cv.width = img.width; cv.height = img.height;
+  const c = cv.getContext('2d'); c.drawImage(img, 0, 0);
+  const hi = evidenceIds(); const cal = state.bom.calibrations.find(x => x.page_id === state.page);
+  c.lineWidth = 2; c.font = '13px sans-serif';
+  if (state.layers.rooms) e.rooms.forEach(r => { c.strokeStyle = 'rgba(11,95,255,.35)'; c.setLineDash([6, 4]); c.strokeRect(r.bbox.x0, r.bbox.y0, r.bbox.x1 - r.bbox.x0, r.bbox.y1 - r.bbox.y0); c.setLineDash([]);
+    if (r.area_m2) { c.fillStyle = 'rgba(11,95,255,.8)'; c.fillText(`${r.name} ${r.area_m2} m²`, r.bbox.x0 + 6, r.bbox.y1 - 8); } });
+  if (state.layers.runs) e.runs.forEach(r => { const on = hi && hi.has(r.id); c.strokeStyle = RUN_COLORS[r.system] || '#999'; c.lineWidth = on ? 7 : 3; c.globalAlpha = hi ? (on ? 1 : .25) : .55;
+    c.beginPath(); r.points.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.stroke(); if (on && r.length_mm) { c.fillStyle = c.strokeStyle; c.globalAlpha = 1; c.fillText(`${(r.length_mm / 1000).toFixed(2)} m`, r.points[0].x + 6, r.points[0].y - 6); } });
+  c.globalAlpha = 1; c.lineWidth = 2;
+  if (state.layers.symbols) e.symbols.forEach(s => { const on = hi && hi.has(s.id); c.strokeStyle = on ? '#0b5fff' : (s.label_id ? 'rgba(26,156,91,.9)' : 'rgba(217,119,6,.9)'); c.lineWidth = on ? 4 : 2;
+    c.strokeRect(s.bbox.x0 - 3, s.bbox.y0 - 3, s.bbox.x1 - s.bbox.x0 + 6, s.bbox.y1 - s.bbox.y0 + 6); if (on) { c.fillStyle = 'rgba(11,95,255,.15)'; c.fillRect(s.bbox.x0 - 3, s.bbox.y0 - 3, s.bbox.x1 - s.bbox.x0 + 6, s.bbox.y1 - s.bbox.y0 + 6); } });
+  if (state.layers.labels) e.labels.forEach(l => { const s = e.symbols.find(x => x.id === l.bound_symbol_id); c.strokeStyle = s ? 'rgba(26,156,91,.6)' : 'rgba(209,56,56,.9)'; c.lineWidth = 1;
+    c.strokeRect(l.bbox.x0, l.bbox.y0, l.bbox.x1 - l.bbox.x0, l.bbox.y1 - l.bbox.y0); if (s) { c.setLineDash([3, 3]); c.beginPath(); c.moveTo((l.bbox.x0 + l.bbox.x1) / 2, (l.bbox.y0 + l.bbox.y1) / 2); c.lineTo(s.center.x, s.center.y); c.stroke(); c.setLineDash([]); } });
+  if (state.layers.dims) e.dimensions.forEach(d => { if (!d.is_outlier) return; c.strokeStyle = '#d13838'; c.lineWidth = 4; c.beginPath(); c.moveTo(d.p0.x, d.p0.y); c.lineTo(d.p1.x, d.p1.y); c.stroke();
+    c.fillStyle = '#d13838'; c.font = 'bold 14px sans-serif'; c.fillText(`⚠ "${d.text}" rejected: span ≈ ${Math.round(Math.hypot(d.p1.x - d.p0.x, d.p1.y - d.p0.y) * (cal?.mm_per_px || 0) / 10) * 10} mm`, (d.p0.x + d.p1.x) / 2 - 90, (d.p0.y + d.p1.y) / 2 + 30); c.font = '13px sans-serif'; });
+}
+$('#cv').addEventListener('click', ev => {
+  const cv = $('#cv'), r = cv.getBoundingClientRect(), x = (ev.clientX - r.left) * cv.width / r.width, y = (ev.clientY - r.top) * cv.height / r.height, e = ext(); if (!e) return;
+  const s = e.symbols.find(s => x >= s.bbox.x0 - 6 && x <= s.bbox.x1 + 6 && y >= s.bbox.y0 - 6 && y <= s.bbox.y1 + 6);
+  if (s) { state.filter = { page: state.page, ref: s.id, name: s.label || s.type }; state.sel = null; renderBom(); renderDetail(); draw(); return; }
+  const near = e.runs.find(run => run.points.some((p, i) => i && distSeg(x, y, run.points[i - 1], p) < 8));
+  if (near) { state.filter = { page: state.page, ref: near.id, name: `${near.system} run` }; state.sel = null; renderBom(); renderDetail(); draw(); return; }
+  state.filter = null; state.sel = null; renderBom(); renderDetail(); draw();
+});
+function distSeg(x, y, a, b) { const dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)); }
+
+// ---------------------------------------------------------------- BOM table
+function confBar(c) { const cls = c < .6 ? 'low' : c < .8 ? 'mid' : ''; return `<span class="conf ${cls}" title="confidence ${(c * 100).toFixed(0)} %"><i style="width:${c * 100}%"></i></span>`; }
+function renderBom() {
+  const b = state.bom; let lines = b.lines;
+  const f = state.filter;
+  if (f) lines = lines.filter(l => l.evidence.some(e => e.page_id === f.page && e.ref_id === f.ref));
+  const rooms = [...new Set(lines.map(l => l.room))];
+  let html = f ? `<div class="kbd">Filtered to <b>${f.name}</b> on ${f.page} · <a href="#" id="clear-f">clear</a></div>` : '';
+  if (!lines.length) html += '<div class="empty">No lines.</div>';
+  for (const room of rooms) {
+    const rl = lines.filter(l => l.room === room), tot = rl.reduce((s, l) => s + (l.total_sek || 0), 0);
+    html += `<div class="room ${state.collapsed.has(room) ? 'collapsed' : ''}" data-room="${room}"><div class="head" title="click to collapse / expand"><span class="chev">▾</span>${room}<span class="meta">${rl.length} lines · ${sek(tot)}</span></div><table>
+      <tr><th>#</th><th>Article</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Total</th><th>Conf</th><th></th></tr>` +
+      rl.map(l => `<tr class="line ${l.status} ${l.line_id === state.sel ? 'sel' : ''}" data-id="${l.line_id}">
+        <td class="muted">${l.line_id}</td>
+        <td>${l.article_name || l.description}${l.match && l.match.is_substitution ? ' <span class="badge sub">substitute</span>' : ''}${l.origin === 'schedule' ? ' <span class="badge err">not on drawing</span>' : ''}${l.origin === 'run' && l.unit === 'm' ? ' <span class="badge">measured</span>' : ''}<br><span class="muted">${l.sku || ''} · ${l.brand || ''}</span></td>
+        <td class="num">${l.qty} ${l.unit}</td><td class="num">${sek(l.unit_price_sek)}</td><td class="num">${sek(l.total_sek)}</td>
+        <td>${confBar(l.confidence)}</td>
+        <td class="acts"><button data-s="approved" class="${l.status === 'approved' ? 'on-ok' : ''}" title="approve">✓</button> <button data-s="rejected" class="${l.status === 'rejected' ? 'on-no' : ''}" title="reject">✗</button></td></tr>`).join('') + '</table></div>';
+  }
+  $('#tab-bom').innerHTML = html;
+  $('#tab-bom').querySelectorAll('.room > .head').forEach(h => h.onclick = () => { const r = h.parentElement, name = r.dataset.room; r.classList.toggle('collapsed'); if (r.classList.contains('collapsed')) state.collapsed.add(name); else state.collapsed.delete(name); });
+  $('#tab-bom').querySelectorAll('tr.line').forEach(tr => tr.onclick = ev => { if (ev.target.tagName === 'BUTTON') return; state.sel = tr.dataset.id; renderBom(); renderDetail(); draw(); });
+  $('#tab-bom').querySelectorAll('.acts button').forEach(btn => btn.onclick = async () => {
+    const id = btn.closest('tr').dataset.id, l = b.lines.find(x => x.line_id === id), s = l.status === btn.dataset.s ? 'pending' : btn.dataset.s;
+    await api(`/api/bom/${state.pkg}/lines/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: s }) });
+    l.status = s; renderBom(); renderTotal();
+  });
+  const cf = $('#clear-f'); if (cf) cf.onclick = ev => { ev.preventDefault(); state.filter = null; renderBom(); draw(); };
+}
+
+// ---------------------------------------------------------------- detail ("why this material")
+function renderDetail() {
+  const d = $('#detail'); d.closest('.panel').classList.toggle('has-detail', !!state.sel); if (!state.sel) { d.hidden = true; return; }
+  const l = state.bom.lines.find(x => x.line_id === state.sel), m = l.match; d.hidden = false;
+  let html = `<h3>${l.line_id} · ${l.article_name || l.description} <span class="muted">(${l.origin})</span></h3>`;
+  if (m) {
+    html += `<div><b>Why this article</b> — requested: <i>${m.requested}</i>${m.or_equivalent_allowed ? ' <span class="badge">"eller likvärdig" allowed</span>' : ''}</div><ul>${m.reasons.map(r => `<li>${r}</li>`).join('')}</ul>`;
+    if (m.alternatives.length) html += `<div><b>Alternatives</b></div>` + m.alternatives.map(a => `<div class="alt"><b>${a.article.name}</b> <span class="muted">${a.article.sku} · ${sek(a.article.price_sek)} · ${a.article.in_stock ? 'in stock' : 'out of stock'}</span><br>${a.differences.length ? a.differences.join('; ') : '<span class="muted">no attribute differences</span>'}</div>`).join('');
+  }
+  if (l.notes.length) html += `<div><b>Notes</b></div><ul>${l.notes.map(n => `<li>${n}</li>`).join('')}</ul>`;
+  html += `<div><b>Evidence</b> (${l.evidence.length})</div><ul>` + l.evidence.map(e => `<li><a href="#" data-page="${e.page_id}">${e.page_id}</a> · ${e.kind} ${e.ref_id || ''} <span class="muted">${e.note}</span></li>`).join('') + '</ul>';
+  d.innerHTML = html;
+  d.querySelectorAll('a[data-page]').forEach(a => a.onclick = ev => { ev.preventDefault(); if (state.bom.extractions.some(e => e.page_id === a.dataset.page)) { state.page = a.dataset.page; renderPages(); } });
+}
+
+// ---------------------------------------------------------------- discrepancies / calibration
+function renderDisc() {
+  const ds = state.bom.discrepancies; $('#disc-n').textContent = ds.length || '';
+  $('#tab-disc').innerHTML = ds.length ? ds.map(d => `<div class="disc"><span class="badge ${d.severity === 'error' ? 'err' : d.severity === 'warning' ? 'warn' : ''}">${d.severity}</span><div>${d.message}<br><span class="muted">${d.page_ids.join(', ')}</span></div></div>`).join('') : '<div class="empty">Schedule and drawings agree.</div>';
+}
+function renderOffers() {
+  const os = state.bom.suggestions || []; $('#offer-n').textContent = os.length || '';
+  $('#tab-offer').innerHTML = os.length ? `<div class="kbd">Not in the quote, but the blueprint suggests them — the sales rep can offer these.</div>` + os.map(o => `<div class="disc"><span class="badge ok">${o.room}</span><div><b>${o.title}</b> — ${o.article_name || ''} <span class="muted">${o.sku || ''} · ${o.qty} × ${sek(o.price_sek)}</span><br><span class="muted">${o.rationale}</span></div></div>`).join('') : '<div class="empty">No suggestions.</div>';
+}
+function renderCal() {
+  const b = state.bom;
+  $('#tab-cal').innerHTML = b.calibrations.map(c => `<div class="cal"><b>${c.page_id}</b> · ${c.mm_per_px ? c.mm_per_px.toFixed(3) + ' mm/px' : 'no scale'} · <code>${c.method}</code> · confidence ${(c.confidence * 100).toFixed(0)} %<br><span class="muted">${c.explanation}</span></div>`).join('') +
+    `<div class="cal"><b>Triage</b><table>${b.pages.map(p => `<tr><td>${p.page_id}</td><td>${p.discipline}</td><td>${p.relevant_for_takeoff ? '<span class="badge ok">take-off</span>' : '<span class="badge">skipped</span>'}</td><td class="muted">${p.triage_reason}</td></tr>`).join('')}</table></div>` +
+    (b.warnings.length ? `<div class="cal"><b>Warnings</b><ul>${b.warnings.map(w => `<li>${w}</li>`).join('')}</ul></div>` : '');
+}
+
+// ---------------------------------------------------------------- wiring
+document.querySelectorAll('.tablist button').forEach(btn => btn.onclick = () => { document.querySelectorAll('.tablist button').forEach(b => b.classList.toggle('active', b === btn)); ['bom', 'disc', 'offer', 'cal', 'log'].forEach(t => $('#tab-' + t).hidden = t !== btn.dataset.tab); });
+$('#pkg').onchange = async () => { state.pkg = $('#pkg').value; state.bom = null; try { await loadBom(); } catch { render(); } };
+$('#analyze').onclick = analyse;
+$('#exp-csv').onclick = () => location.href = `/api/export/${state.pkg}.csv?approved_only=${$('#approved-only').checked}`;
+$('#exp-json').onclick = () => window.open(`/api/export/${state.pkg}.json?approved_only=${$('#approved-only').checked}`);
+loadPackages().catch(e => alert(e.message));
+</script>
+</body>
+</html>

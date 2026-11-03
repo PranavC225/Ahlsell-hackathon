@@ -1,6 +1,12 @@
 quoteproof/.local/
+.venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+data/packages/*/out/
+data/packages/uploaded*/
+.takeoff/
+project-*/out/
 # glassmap run artefacts (reports are committed explicitly)
 out/cache/
 out/run_*.jsonl

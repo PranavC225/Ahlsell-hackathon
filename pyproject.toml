@@ -1,0 +1,30 @@
+[project]
+name = "takeoff"
+version = "0.1.0"
+description = "Blueprint-to-BOM: turn construction floor plans into order-ready bills of materials (Ahlsell AI Blueprint Hackathon)"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=0.50",
+    "pydantic>=2.7",
+    "pillow>=10.3",
+    "fastapi>=0.111",
+    "uvicorn>=0.30",
+    "python-multipart>=0.0.9",
+    "pymupdf>=1.24",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.2", "httpx>=0.27"]
+
+[project.scripts]
+takeoff = "takeoff.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["takeoff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
