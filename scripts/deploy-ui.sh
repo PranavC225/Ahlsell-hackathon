@@ -6,7 +6,8 @@
 # The site is served at the base URL only:
 #   https://ahlglasswebc9a419.z1.web.core.windows.net/
 # Never upload with a "ui/" destination path: that creates a second, stale copy at /ui/.
-# Any such copy is removed here so the two can never drift apart again.
+# Any such copy is removed here; /ui/ then holds only deploy/ui-redirect.html, which sends the
+# browser to / (keeping the #tab), and deploy/404.html does the same for any other /ui/... path.
 #
 # Needs: az login (2Hero tenant) and either a Storage Blob Data Contributor role on the account
 # or permission to read the account key (the default below, --auth-mode key).
@@ -26,14 +27,20 @@ rev=$(git rev-parse --short HEAD)
 echo "Uploading ui/ -> ${ACCOUNT}/\$web (root) from commit ${rev}"
 az storage blob upload-batch --account-name "$ACCOUNT" -d '$web' -s ui --auth-mode "$AUTH" --overwrite true -o none
 
-echo "Removing any stale copy under /ui/"
+echo "Removing any stale copy under /ui/, then placing the /ui/ -> / redirect and the 404 page"
 az storage blob delete-batch --account-name "$ACCOUNT" -s '$web' --pattern 'ui/*' --auth-mode "$AUTH" -o none
+az storage blob upload --account-name "$ACCOUNT" -c '$web' -f deploy/ui-redirect.html -n ui/index.html \
+  --content-type "text/html; charset=utf-8" --content-cache-control "no-cache" --auth-mode "$AUTH" --overwrite -o none
+az storage blob upload --account-name "$ACCOUNT" -c '$web' -f deploy/404.html -n 404.html \
+  --content-type "text/html; charset=utf-8" --content-cache-control "no-cache" --auth-mode "$AUTH" --overwrite -o none
+az storage blob service-properties update --account-name "$ACCOUNT" --static-website --index-document index.html \
+  --404-document 404.html --auth-mode "$AUTH" -o none
 
 echo "Checking ${BASE}/"
 for p in "" app.js data.js catalog.js styles.css; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/${p}")
   [ "$code" = 200 ] || { echo "  /${p} -> ${code} (expected 200)" >&2; exit 1; }
 done
-ui_code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/ui/")
-[ "$ui_code" = 404 ] || echo "  warning: /ui/ still answers ${ui_code}; it should be 404" >&2
-echo "Deployed commit ${rev} to ${BASE}/"
+curl -s "${BASE}/ui/" | grep -q "location.replace" || { echo "  /ui/ is not the redirect stub" >&2; exit 1; }
+curl -s "${BASE}/ui/app.js" | grep -q "location.replace" || echo "  warning: /ui/app.js did not return the redirecting 404 page" >&2
+echo "Deployed commit ${rev} to ${BASE}/  (/ui/ redirects there)"

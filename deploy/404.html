@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Glass · not found</title>
+  <meta name="robots" content="noindex">
+  <script>
+    // The desk used to be served at /ui/; anything under that path goes to the main page, keeping the tab (#hash).
+    if (/^\/ui(\/|$)/i.test(location.pathname)) location.replace('/' + location.search + location.hash);
+  </script>
+</head>
+<body style="font: 16px/1.5 -apple-system, system-ui, sans-serif; padding: 40px; color: #0b1020">
+  <h1 style="font-weight: 650">Page not found</h1>
+  <p>The Glass catalog mapping desk lives at <a href="/">the main page</a>.</p>
+</body>
+</html>

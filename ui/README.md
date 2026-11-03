@@ -15,12 +15,15 @@ Rules, so the hosted copy never drifts again:
 - Deploy from a commit, not from a dirty tree (the script refuses uncommitted changes in `ui/`).
 - `ui/` goes to the **root** of the container: `-d '$web' -s ui`. Never `-d '$web/ui'` or a `--destination-path`;
   that created a second copy at `/ui/` on 2026-11-03, which was taken down the same afternoon.
+- `/ui/` and anything below it redirect to the main page (same `#tab`): `deploy/ui-redirect.html` is uploaded as
+  `ui/index.html`, and `deploy/404.html` is the site's error document. Static hosting has no server-side redirects,
+  so these are meta-refresh/JavaScript redirects; the 404 page is served with status 404, as Azure requires.
 - Rebuild `ui/data.js` and `ui/catalog.js` first when catalog data changed (`python -m glassmap.build_ui --refresh-catalog`).
 - Auth: the script uses the account key (`--auth-mode key`, needs permission to read it). Set `GLASS_WEB_AUTH=login`
   if you hold Storage Blob Data Contributor on the account.
 
 History: first deployed by a teammate 2026-11-03 11:52 UTC (commit d35d82c); redeployed 13:50 UTC (commit 2edcf3d) with
-the product export; `/ui/` duplicate removed and deploys consolidated on the base URL right after.
+the product export; `/ui/` duplicate removed, deploys consolidated on the base URL and `/ui/` redirected right after.
 
 ```sh
 python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js and ui/catalog.js
