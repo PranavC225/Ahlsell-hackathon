@@ -3,46 +3,29 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Glass / Catalog mapping review</title>
+    <title>Glass · Catalog mapping desk</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" />
     <link rel="stylesheet" href="styles.css" />
     <script src="data.js"></script>
+    <script src="catalog.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <main class="shell">
-      <header class="masthead">
-        <div>
-          <p class="eyebrow">Team glass · Challenge 4 · built on QuoteProof's review desk</p>
-          <h1>Catalog mapping review</h1>
-          <p class="lede">Each tender line mapped to an Ahlsell article, with an own-brand alternative, a two-sentence reason, an attribute table and an evidence-based confidence band. Green can be accepted, amber needs a look, red is the specialist's call.</p>
-        </div>
-        <div id="summary-strip" class="summary-strip" aria-label="Headline metrics"></div>
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Glass</div>
+        <div class="who" title="Signed-in specialist (local prototype)"><span class="dot">S</span>Specialist</div>
       </header>
-
-      <section class="toolbar" aria-label="Review controls">
-        <label for="search">Search
-          <input id="search" type="search" placeholder="Requirement text, article, brand" autocomplete="off" />
-        </label>
-        <label for="band">Band
-          <select id="band"><option value="all">All</option><option>green</option><option>amber</option><option>red</option></select>
-        </label>
-        <label for="project">Project
-          <select id="project"><option value="all">All</option><option value="p1">P1 residential</option><option value="p2">P2 school</option><option value="p3">P3 hospital</option><option value="p4">P4 health centre</option></select>
-        </label>
-        <label for="evalmode"><span>Evaluation mode</span>
-          <select id="evalmode"><option value="off">Hide specialist answer</option><option value="on">Show specialist answer</option></select>
-        </label>
-        <div class="toolbar-actions">
-          <button id="accept-green" type="button">Accept all green</button>
-          <button id="export" class="primary" type="button">Export quote CSV</button>
-        </div>
-      </section>
-      <p class="warning" id="run-note"></p>
-
-      <section class="workspace">
-        <aside class="sidebar" aria-label="Requirement lines"><div id="item-list" class="item-list" role="list"></div></aside>
-        <section id="detail" class="detail" aria-label="Selected line"></section>
-      </section>
+      <section id="view" aria-live="polite"></section>
     </main>
+
+    <nav class="bottom-nav" aria-label="Main">
+      <button type="button" data-tab="review"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg></span>Review</button>
+      <button type="button" data-tab="blueprints"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>Blueprints</button>
+      <button type="button" data-tab="sources"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.7 4 3 9 3s9-1.3 9-3V5"/><path d="M3 12c0 1.7 4 3 9 3s9-1.3 9-3"/></svg></span>Sources</button>
+      <button type="button" data-tab="ask"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span>Ask</button>
+      <button type="button" data-tab="impact"><span class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M8 17V11M13 17V7M18 17v-4"/></svg></span>Impact</button>
+    </nav>
   </body>
 </html>

@@ -1,15 +1,19 @@
-# Catalog mapping review page (S9)
-
-Static page, no server logic. Styles are taken from the team's QuoteProof review desk
-(`quoteproof/static/styles.css`, branch feat/quoteproof-review-desk).
+# Glass catalog-mapping desk (S9)
 
 ```sh
-python -m glassmap.build_ui out/run_<best>.jsonl   # writes ui/data.js
-python -m http.server 8770                         # from the repo root, then open /ui/ in the port preview
+python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js and ui/catalog.js
+python3 -m glassmap.app_server                             # http://127.0.0.1:8770/ui/
 ```
 
-- One row per gold requirement: text, source sheet/page (PDF link), proposal, own-brand alternative,
-  confidence band, reasoning; attribute table and other candidates on expand.
-- Accept / Reject / Pick other are stored in `localStorage`; "Accept all green" is the auto-accept flow.
-- "Export quote CSV" writes the reference-quote columns (own-brand alternatives as `alternative to pos N`).
-- "Evaluation mode" shows the specialist's quoted answer and the S8 failure cause (demo only).
+Tabs (bottom nav):
+- **Review**: the 76 tender lines with proposal, own-brand alternative, reason, attribute table, ETIM
+  classes and confidence band. Accept / Reject / Pick are stored in `localStorage`; "Accept all green";
+  "Export quote CSV" in the reference-quote columns.
+- **Blueprints**: every project PDF, its type and page count, the lines read from it; opens the PDF.
+- **Sources**: the AI Search index (41), ARTIKELLISTA (7,831), the union (7,847), ETIM; a catalog search.
+- **Ask**: a chatbot grounded in the selected line, a catalog search for the question and the run's
+  evaluation summary (`POST /api/ask`, gpt-5.4-mini by default; cached, cost logged in `out/costs.jsonl`).
+- **Impact**: headline metrics, all runs on the same 76 lines, search/reasoning/data split.
+
+The server only serves `ui/` and the project PDFs. It has no login: use private port forwarding only.
+A plain `python -m http.server` from the repo root still serves every tab except Ask.
