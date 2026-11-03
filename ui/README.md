@@ -1,9 +1,26 @@
 # Glass catalog-mapping desk (S9)
 
 **Default release (hosted):** https://ahlglasswebc9a419.z1.web.core.windows.net/
-Azure Storage static website in `rg-ahl-glass` (account `ahlglasswebc9a419`, container `$web`), deployed by a
-teammate on 2026-11-03 11:52-11:54 UTC; checked byte-identical to commit d35d82c. Static hosting: every tab
-works except Ask, which needs the Python server (`python -m glassmap.app_server`). The site is public.
+Azure Storage static website in `rg-ahl-glass` (account `ahlglasswebc9a419`, container `$web`). The app is
+served at the base URL only. Static hosting: every tab works except Ask, which needs the Python server
+(`python -m glassmap.app_server`). The site is public.
+
+## Deploying
+
+```sh
+bash scripts/deploy-ui.sh        # uploads ui/ to the root of $web, removes any stray /ui/ copy, checks the URLs
+```
+
+Rules, so the hosted copy never drifts again:
+- Deploy from a commit, not from a dirty tree (the script refuses uncommitted changes in `ui/`).
+- `ui/` goes to the **root** of the container: `-d '$web' -s ui`. Never `-d '$web/ui'` or a `--destination-path`;
+  that created a second copy at `/ui/` on 2026-11-03, which was taken down the same afternoon.
+- Rebuild `ui/data.js` and `ui/catalog.js` first when catalog data changed (`python -m glassmap.build_ui --refresh-catalog`).
+- Auth: the script uses the account key (`--auth-mode key`, needs permission to read it). Set `GLASS_WEB_AUTH=login`
+  if you hold Storage Blob Data Contributor on the account.
+
+History: first deployed by a teammate 2026-11-03 11:52 UTC (commit d35d82c); redeployed 13:50 UTC (commit 2edcf3d) with
+the product export; `/ui/` duplicate removed and deploys consolidated on the base URL right after.
 
 ```sh
 python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js and ui/catalog.js

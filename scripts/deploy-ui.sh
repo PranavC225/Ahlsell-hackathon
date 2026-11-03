@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Deploy the Glass review desk (ui/) to the hosted static site.
+#
+#   bash scripts/deploy-ui.sh            # upload ui/ to the ROOT of the $web container
+#
+# The site is served at the base URL only:
+#   https://ahlglasswebc9a419.z1.web.core.windows.net/
+# Never upload with a "ui/" destination path: that creates a second, stale copy at /ui/.
+# Any such copy is removed here so the two can never drift apart again.
+#
+# Needs: az login (2Hero tenant) and either a Storage Blob Data Contributor role on the account
+# or permission to read the account key (the default below, --auth-mode key).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+ACCOUNT="${GLASS_WEB_ACCOUNT:-ahlglasswebc9a419}"
+AUTH="${GLASS_WEB_AUTH:-key}"          # key | login
+BASE="https://${ACCOUNT}.z1.web.core.windows.net"
+
+[ -f ui/index.html ] || { echo "ui/index.html missing: run from the repo root" >&2; exit 1; }
+if ! git diff --quiet -- ui; then
+  echo "ui/ has uncommitted changes; commit (or stash) first so the release matches a commit" >&2; exit 1
+fi
+rev=$(git rev-parse --short HEAD)
+
+echo "Uploading ui/ -> ${ACCOUNT}/\$web (root) from commit ${rev}"
+az storage blob upload-batch --account-name "$ACCOUNT" -d '$web' -s ui --auth-mode "$AUTH" --overwrite true -o none
+
+echo "Removing any stale copy under /ui/"
+az storage blob delete-batch --account-name "$ACCOUNT" -s '$web' --pattern 'ui/*' --auth-mode "$AUTH" -o none
+
+echo "Checking ${BASE}/"
+for p in "" app.js data.js catalog.js styles.css; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/${p}")
+  [ "$code" = 200 ] || { echo "  /${p} -> ${code} (expected 200)" >&2; exit 1; }
+done
+ui_code=$(curl -s -o /dev/null -w '%{http_code}' "${BASE}/ui/")
+[ "$ui_code" = 404 ] || echo "  warning: /ui/ still answers ${ui_code}; it should be 404" >&2
+echo "Deployed commit ${rev} to ${BASE}/"
