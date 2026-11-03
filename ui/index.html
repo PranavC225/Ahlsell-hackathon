@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glass / Catalog mapping review</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="data.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="masthead">
+        <div>
+          <p class="eyebrow">Team glass · Challenge 4 · built on QuoteProof's review desk</p>
+          <h1>Catalog mapping review</h1>
+          <p class="lede">Each tender line mapped to an Ahlsell article, with an own-brand alternative, a two-sentence reason, an attribute table and an evidence-based confidence band. Green can be accepted, amber needs a look, red is the specialist's call.</p>
+        </div>
+        <div id="summary-strip" class="summary-strip" aria-label="Headline metrics"></div>
+      </header>
+
+      <section class="toolbar" aria-label="Review controls">
+        <label for="search">Search
+          <input id="search" type="search" placeholder="Requirement text, article, brand" autocomplete="off" />
+        </label>
+        <label for="band">Band
+          <select id="band"><option value="all">All</option><option>green</option><option>amber</option><option>red</option></select>
+        </label>
+        <label for="project">Project
+          <select id="project"><option value="all">All</option><option value="p1">P1 residential</option><option value="p2">P2 school</option><option value="p3">P3 hospital</option><option value="p4">P4 health centre</option></select>
+        </label>
+        <label for="evalmode"><span>Evaluation mode</span>
+          <select id="evalmode"><option value="off">Hide specialist answer</option><option value="on">Show specialist answer</option></select>
+        </label>
+        <div class="toolbar-actions">
+          <button id="accept-green" type="button">Accept all green</button>
+          <button id="export" class="primary" type="button">Export quote CSV</button>
+        </div>
+      </section>
+      <p class="warning" id="run-note"></p>
+
+      <section class="workspace">
+        <aside class="sidebar" aria-label="Requirement lines"><div id="item-list" class="item-list" role="list"></div></aside>
+        <section id="detail" class="detail" aria-label="Selected line"></section>
+      </section>
+    </main>
+  </body>
+</html>
