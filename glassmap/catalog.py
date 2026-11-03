@@ -3,9 +3,12 @@
 * `AzureSearch`: Entra bearer token (DefaultAzureCredential / az login), cached responses.
   The shared index `articles` holds only 41 documents and no vector field (S0).
 * `LocalCatalog`: ARTIKELLISTA (7,831 articles from the school's packing protocol) union the
-  41 index docs. Keyword search = char n-gram TF-IDF (handles Swedish compounds such as
-  TOALETTPAPPERSHÅLLARE vs "toapappershållare") plus exact token/number hits; semantic search
-  = text-embedding-3-large over "name | description", computed once and cached.
+  index docs union Ahlsell's product export for hardware and fittings (`data/catalog/products/`,
+  6,686 articles with brand, E-nummer, RSK-nummer, ETIM features, measures and links; see its
+  README). Keyword search = char n-gram TF-IDF (handles Swedish compounds such as
+  TOALETTPAPPERSHÅLLARE vs "toapappershållare") plus exact token/number hits (article, E, RSK,
+  GTIN, brand); semantic search = text-embedding-3-large over "name | description", computed
+  once and cached.
 """
 from __future__ import annotations
 
@@ -23,14 +26,43 @@ from glassmap import config
 from glassmap.config import CACHE, DATA, EMBED_MODEL
 
 OWN_BRAND_RE = re.compile(r"A-COLLECTION|A-COLL\b|\bBASIC\b|A-COLL\.", re.I)
+OWN_BRANDS = {"a-collection", "basic"}
+PRODUCTS_FILE = DATA / "catalog" / "products" / "ahlsell-se-c60-products-2026-11-03.jsonl"
 
 
 def is_own_brand(doc: dict) -> bool:
+    if (doc.get("brand") or "").strip().lower() in OWN_BRANDS:
+        return True
     return bool(OWN_BRAND_RE.search(f"{doc.get('name', '')} {doc.get('description', '')}"))
+
+
+def load_products(path=PRODUCTS_FILE) -> list[dict]:
+    """Ahlsell's own export (one category: hardware and fittings). One dict per line; [] if absent."""
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
+def product_fields(p: dict) -> dict:
+    """The slice of an export record we keep on a catalog doc (the rest stays in the JSONL)."""
+    etim = p.get("etim") or {}
+    return {"brand": (p.get("brand") or "").strip(), "e_number": p.get("e_number") or "", "rsk_number": p.get("rsk_number") or "",
+            "gtin": p.get("gtin") or "", "category": p.get("category") or "", "dimensions": p.get("dimensions") or "",
+            "product_url": p.get("product_url") or "", "image": (p.get("images") or [""])[0],
+            "etim_features": etim.get("features") or [], "attributes": p.get("attributes") or [],
+            "measures": p.get("measures") or {}, "pack_sizes": p.get("pack_sizes") or [],
+            "industry_numbers": p.get("industry_numbers") or [], "unspsc": p.get("unspsc") or ""}
 
 
 def doc_text(doc: dict) -> str:
     return f"{doc['name']} | {doc.get('description', '')}".strip(" |")
+
+
+def search_text(doc: dict) -> str:
+    """doc_text plus the export's brand and category, for keyword (TF-IDF) search only."""
+    extra = " ".join(x for x in (doc.get("brand"), doc.get("category")) if x)
+    return f"{doc_text(doc)} | {extra}".strip(" |") if extra else doc_text(doc)
 
 
 # --------------------------------------------------------------------------- Azure AI Search
@@ -100,6 +132,23 @@ class LocalCatalog:
                     docs.append({"article_no": a["article_number"], "name": a["name"],
                                  "description": a.get("description", ""), "unit": a.get("unit", ""),
                                  "source": "ai_search_index"})
+        # Ahlsell's product export: enrich articles we already have (name/description unchanged, so
+        # earlier runs stay comparable) and add the ones we did not.
+        self.products = {p["article_number"]: p for p in load_products()}
+        seen = {d["article_no"] for d in docs}
+        for d in docs:
+            p = self.products.get(d["article_no"])
+            d["in_products"] = p is not None
+            if p:
+                d.update(product_fields(p))
+        for no, p in self.products.items():
+            if no in seen:
+                continue
+            desc = p.get("short_description") or ""
+            if desc.strip().upper() == (p.get("name") or "").strip().upper():
+                desc = p.get("dimensions") or ""
+            docs.append({"article_no": no, "name": p["name"], "description": desc, "unit": p.get("unit", ""),
+                         "source": "products", "in_products": True, **product_fields(p)})
         for i, d in enumerate(docs):
             d["idx"] = i
             d["own_brand"] = is_own_brand(d)
@@ -108,11 +157,13 @@ class LocalCatalog:
         self.tok_index: dict[str, set[int]] = {}
         for d in docs:
             self.by_no.setdefault(d["article_no"].upper(), []).append(d["idx"])
-            for t in set(tokens(doc_text(d))):
+            extra = " ".join(str(d.get(k) or "") for k in ("brand", "e_number", "rsk_number", "gtin", "category"))
+            extra += " " + " ".join(n.get("number", "") for n in d.get("industry_numbers") or [])
+            for t in set(tokens(doc_text(d) + " " + extra)):
                 self.tok_index.setdefault(t, set()).add(d["idx"])
         from sklearn.feature_extraction.text import TfidfVectorizer
         self.vec = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), lowercase=True, sublinear_tf=True)
-        self.X = self.vec.fit_transform([doc_text(d) for d in docs])
+        self.X = self.vec.fit_transform([search_text(d) for d in docs])
         self._emb = None
 
     def __len__(self):
@@ -121,6 +172,15 @@ class LocalCatalog:
     # exact lookups -----------------------------------------------------------------
     def get_by_article_no(self, no: str) -> list[dict]:
         return [self.docs[i] for i in self.by_no.get(no.upper(), [])]
+
+    def get_by_number(self, no: str) -> list[dict]:
+        """Article number first, then E-nummer, RSK-nummer, GTIN or another industry number."""
+        hits = self.get_by_article_no(no)
+        if hits:
+            return hits
+        key = no.strip().upper()
+        return [d for d in self.token_hits(key) if key in {str(d.get(k) or "").upper() for k in ("e_number", "rsk_number", "gtin")}
+                or key in {n.get("number", "").upper() for n in d.get("industry_numbers") or []}]
 
     def token_hits(self, tok: str) -> list[dict]:
         """Docs whose name/description contains this token (e.g. a supplier designation 988113)."""

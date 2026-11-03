@@ -1,6 +1,7 @@
 """S9: build ui/data.js (+ ui/catalog.js) from the best run.
 
   python -m glassmap.build_ui out/run_<best>.jsonl
+  python -m glassmap.build_ui --refresh-catalog   # keep the run, rebuild ui/catalog.js and the Sources counters
   python -m glassmap.app_server            # serves ui/ and the Ask endpoint on http://127.0.0.1:8770/ui/
 """
 from __future__ import annotations
@@ -12,8 +13,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from glassmap.catalog import local
+from glassmap.catalog import PRODUCTS_FILE, local
 from glassmap.config import OUT, ROOT
+
+INDEX_DOCS_FALLBACK = 6708   # announced 2026-11-03: the export's 6,686 articles + 22 special-order articles
+URL_PREFIX = "https://www.ahlsell.se/"
+IMG_PREFIX = "https://www.ahlsell.se/external-assets/"
 from glassmap.evaluate import SAME_TEXT, gold_by_id, line_correct, load, rescore, same_text_twins
 
 PROJECTS = {
@@ -148,23 +153,95 @@ def main(path):
                      "special_order": g["expect_special_order"], "correct": line_correct(o, g),
                      "line_type": g["gold_line_type"], "note": g["specialist_note"], "failure": tax.get(o["id"])},
         })
-    idx_docs = sum(1 for d in cat.docs if d["source"] == "ai_search_index")
-    sources = {
-        "catalog_total": len(cat), "artikellista": sum(1 for d in cat.docs if d["source"] == "artikellista"),
-        "index_docs": 41, "index_extra": idx_docs, "own_brand": sum(d["own_brand"] for d in cat.docs),
-        "quoted_coverage": "90/110", "etim_classes": sum(1 for _ in open(ROOT / "data" / "etim" / "classes.jsonl"))
-        if (ROOT / "data" / "etim" / "classes.jsonl").exists() else None,
-    }
     data = {"run": name, "metrics": metrics, "runs": runs_metrics, "taxonomy": tax_counts, "rows": rows,
-            "blueprints": blueprints(rows), "sources": sources}
+            "blueprints": blueprints(rows), "sources": sources_summary(cat, gold)}
     (ROOT / "ui").mkdir(exist_ok=True)
     (ROOT / "ui" / "data.js").write_text("window.GLASS_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")
-    catalog = [[d["article_no"], d["name"], d["description"], d["unit"], 1 if d["own_brand"] else 0,
-                "i" if d["source"] == "ai_search_index" else "a"] for d in cat.docs]
-    (ROOT / "ui" / "catalog.js").write_text("window.GLASS_CATALOG = " + json.dumps(catalog, ensure_ascii=False) + ";\n",
-                                            encoding="utf-8")
-    print("ui/data.js", len(rows), "rows from", name, "| ui/catalog.js", len(catalog), "articles")
+    n = write_catalog_js(cat)
+    print("ui/data.js", len(rows), "rows from", name, "| ui/catalog.js", n, "articles")
+
+
+def index_count() -> int:
+    """Document count of the shared AI Search index; the announced figure when we are offline."""
+    try:
+        from glassmap.catalog import AzureSearch
+        return int(AzureSearch().search({"search": "*", "top": 0, "count": True})["@odata.count"])
+    except Exception:  # noqa: BLE001 - no az login / no azure-identity
+        return INDEX_DOCS_FALLBACK
+
+
+def sources_summary(cat, gold) -> dict:
+    """The counters the Sources tab shows."""
+    gold_nos = {a for g in gold.values() for a in g["gold_articles"] + g["acceptable_articles"]}
+    # "articles specialists actually quoted": distinct article numbers in the four reference quotes (as in S2 audit)
+    from glassmap.extract.common import quote_rows
+    quoted = {q["article_no"] for pdir in PROJECTS.values() for q in quote_rows(pdir[0]) if q["article_no"]}
+    quoted_in_union = sum(1 for a in quoted if cat.get_by_article_no(a))
+    classes = ROOT / "data" / "etim" / "classes.jsonl"
+    out = {
+        "catalog_total": len(cat), "artikellista": sum(1 for d in cat.docs if d["source"] == "artikellista"),
+        "index_docs": index_count(), "index_extra": sum(1 for d in cat.docs if d["source"] == "ai_search_index"),
+        "own_brand": sum(d["own_brand"] for d in cat.docs),
+        "quoted_coverage": f"{quoted_in_union}/{len(quoted)}",
+        "gold_coverage": f"{sum(1 for a in gold_nos if cat.get_by_article_no(a))}/{len(gold_nos)}",
+        "etim_classes": sum(1 for _ in open(classes)) if classes.exists() else None,
+    }
+    prods = cat.products
+    if prods:
+        brands = collections.Counter((p.get("brand") or "").strip() for p in prods.values())
+        brands.pop("", None)
+        date = PRODUCTS_FILE.stem.rsplit("-", 3)[-3:]
+        out["products"] = {
+            "articles": len(prods), "date": "-".join(date), "file": str(PRODUCTS_FILE.relative_to(ROOT)),
+            "readme": str(PRODUCTS_FILE.with_name("README.md").relative_to(ROOT)),
+            "category": "Beslag och inredning (hardware and fittings)",
+            "brands": len(brands), "top_brands": brands.most_common(12),
+            "e_number": sum(1 for p in prods.values() if p.get("e_number")),
+            "rsk_number": sum(1 for p in prods.values() if p.get("rsk_number")),
+            "gtin": sum(1 for p in prods.values() if p.get("gtin")),
+            "etim_features": sum(1 for p in prods.values() if (p.get("etim") or {}).get("features")),
+            "images": sum(1 for p in prods.values() if p.get("images")),
+            "documents": sum(1 for p in prods.values() if p.get("documents")),
+            "overlap_artikellista": sum(1 for d in cat.docs if d["source"] == "artikellista" and d.get("in_products")),
+            "new_articles": sum(1 for d in cat.docs if d["source"] == "products"),
+            "quoted_in_export": sum(1 for a in quoted if a in prods),
+        }
+    return out
+
+
+def write_catalog_js(cat) -> int:
+    """ui/catalog.js: one compact row per article for the client-side search.
+    [article_no, name, description, unit, own_brand, source(a|i|p), brand, e_number, rsk_number, category,
+     product_url, image, in_products]; URL and image are stored without their common prefix."""
+    def short(u: str, prefix: str) -> str:
+        return u[len(prefix):] if u and u.startswith(prefix) else (u or "")
+    src = {"ai_search_index": "i", "products": "p"}
+    rows = [[d["article_no"], d["name"], d["description"], d["unit"], 1 if d["own_brand"] else 0, src.get(d["source"], "a"),
+             d.get("brand", ""), d.get("e_number", ""), d.get("rsk_number", ""), d.get("category", ""),
+             short(d.get("product_url", ""), URL_PREFIX), short(d.get("image", ""), IMG_PREFIX), 1 if d.get("in_products") else 0]
+            for d in cat.docs]
+    (ROOT / "ui" / "catalog.js").write_text(
+        "window.GLASS_CATALOG_PREFIX = " + json.dumps({"url": URL_PREFIX, "img": IMG_PREFIX}) + ";\n"
+        "window.GLASS_CATALOG = " + json.dumps(rows, ensure_ascii=False) + ";\n", encoding="utf-8")
+    return len(rows)
+
+
+def refresh_catalog():
+    """Rebuild ui/catalog.js and the `sources` block of the existing ui/data.js without re-running the pipeline
+    (the run file is not in git; this is how new product data reaches the GUI)."""
+    path = ROOT / "ui" / "data.js"
+    txt = path.read_text(encoding="utf-8")
+    data = json.loads(txt[txt.index("=") + 1:].rstrip().rstrip(";"))
+    cat = local()
+    data["sources"] = sources_summary(cat, gold_by_id())
+    path.write_text("window.GLASS_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")
+    n = write_catalog_js(cat)
+    print("ui/data.js sources refreshed:", json.dumps({k: v for k, v in data["sources"].items() if k != "products"}),
+          "| products:", data["sources"].get("products", {}).get("articles"), "| ui/catalog.js", n, "articles")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1:] == ["--refresh-catalog"]:
+        refresh_catalog()
+    else:
+        main(sys.argv[1])

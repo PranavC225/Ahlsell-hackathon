@@ -38,7 +38,10 @@ to orderable Ahlsell articles.
 Ground every answer in the CONTEXT below: the selected tender line and the system's proposal, the
 catalog search results, and the evaluation summary. Rules:
 - Cite article numbers exactly as they appear in the context, e.g. **295434**. Never invent an article
-  number, price, stock status or attribute. If the context does not say, say so and suggest what to check.
+  number, E-nummer, RSK-nummer, price, stock status or attribute. If the context does not say, say so and
+  suggest what to check.
+- The catalog is Ahlsell's hardware-and-fittings range (beslag och inredning) plus an older article list,
+  not the whole catalogue: an article you cannot find may still exist at Ahlsell. Say so when relevant.
 - When the requirement names another brand and an own-brand (A-Collection / Basic) article fits, mention it.
 - Keep it short: 2-6 sentences or a short list. Answer in the user's language (Swedish or English)."""
 
@@ -65,9 +68,11 @@ def rows_by_id():
 def catalog_hits(q: str, k: int = 8) -> list[dict]:
     cat = catalog()
     hits = {d["idx"]: d for d, _ in cat.keyword(q, top=k)}
-    for tok in re.findall(r"\b[0-9A-Z]{0,3}\d{3,10}[A-Z]?\b", q.upper()):
-        for d in cat.get_by_article_no(tok) + cat.token_hits(tok)[:3]:
-            hits[d["idx"]] = d
+    for tok in re.findall(r"\b[0-9A-Z]{0,3}\d{3,14}[A-Z]?\b", q.upper()):
+        # article number, E-nummer ("E 1234567" / "E1234567"), RSK-nummer, GTIN or another industry number
+        for t in {tok, tok[1:] if tok[:1] == "E" and tok[1:].isdigit() else tok}:
+            for d in cat.get_by_number(t) + cat.token_hits(t)[:3]:
+                hits[d["idx"]] = d
     try:
         from glassmap.config import EMBED_MODEL
         from glassmap.llm import embed
@@ -76,6 +81,15 @@ def catalog_hits(q: str, k: int = 8) -> list[dict]:
     except Exception:  # noqa: BLE001 - offline: keyword only
         pass
     return list(hits.values())[: 2 * k]
+
+
+def doc_line(d: dict) -> str:
+    """One catalog hit for the prompt: text, unit, then the export's identifiers when we have them."""
+    ids = [f"brand {d['brand']}" if d.get("brand") else "", f"E-nr {d['e_number']}" if d.get("e_number") else "",
+           f"RSK {d['rsk_number']}" if d.get("rsk_number") else "", d.get("category") or "",
+           d.get("dimensions") or "", "own brand" if d.get("own_brand") else "",
+           "in Ahlsell export" if d.get("in_products") else "article list only"]
+    return f"  - {d['article_no']}: {d['name']} | {d['description']} | {d['unit']} [" + "; ".join(i for i in ids if i) + "]"
 
 
 def line_context(r: dict) -> str:
@@ -109,9 +123,8 @@ def answer(payload: dict) -> dict:
     if r and not str(payload.get("line_id", "")).startswith("_"):
         parts.append(line_context(r))
     hits = catalog_hits(q + (" " + r["requirement_text"] if r else ""))
-    parts.append("CATALOG SEARCH (union of AI Search index + ARTIKELLISTA, 7,847 articles):\n" + "\n".join(
-        f"  - {d['article_no']}: {d['name']} | {d['description']} | {d['unit']}" + (" [own brand]" if d["own_brand"] else "")
-        for d in hits))
+    parts.append(f"CATALOG SEARCH (Ahlsell product export for hardware and fittings + AI Search index + ARTIKELLISTA, "
+                 f"{len(catalog()):,} articles):\n" + "\n".join(doc_line(d) for d in hits))
     s = rows["_summary"]
     m = s["metrics"]
     parts.append(f"EVALUATION SUMMARY (run {s['run']}): line accuracy {m.get('line_acc')}, auto-accept coverage "
@@ -128,7 +141,8 @@ def answer(payload: dict) -> dict:
     known = {c["article_no"] for c in (r["candidates"] if r else [])} | {h["article_no"] for h in hits}
     cited = [a for a in dict.fromkeys(re.findall(r"\b[0-9A-ZÄ]{5,11}\b", text)) if a in known]
     return {"answer": text, "model": model.split("/")[-1], "usd": round(d.get("usd", 0), 5), "cached": d.get("cached", False),
-            "cited": [{"article_no": h["article_no"], "name": h["name"], "description": h["description"]}
+            "cited": [{"article_no": h["article_no"], "name": h["name"], "description": h["description"],
+                       "brand": h.get("brand", ""), "product_url": h.get("product_url", "")}
                       for h in hits if h["article_no"] in cited]}
 
 

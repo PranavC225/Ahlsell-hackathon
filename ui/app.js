@@ -9,7 +9,7 @@
   const ui = {
     tab: 'review', selected: D.rows[0] && D.rows[0].id, q: '', band: 'all', project: 'all', evalOn: false,
     askLine: null, askModel: 'gpt-5.4-mini', thread: [], askBusy: false,
-    noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', catQ: '', catOwn: false, catSrc: 'all',
+    noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', catQ: '', catOwn: false, catSrc: 'all', catBrand: '',
     reviewing: false, bpProject: null, cat: 'all',
   };
   const $view = document.getElementById('view');
@@ -343,51 +343,72 @@
   // ------------------------------------------------------------------ sources
   const usedIn = {};
   D.rows.forEach((r) => r.candidates.forEach((c) => { (usedIn[c.article_no] = usedIn[c.article_no] || []).includes(r.id) || usedIn[c.article_no].push(r.id); }));
+  const n = (x) => (x == null ? '–' : Number(x).toLocaleString('sv-SE'));
+  const PFX = window.GLASS_CATALOG_PREFIX || { url: '', img: '' };
+  const full = (s, pre) => (!s ? '' : /^https?:/.test(s) ? s : pre + s);
   function sourcesView() {
-    const S = D.sources;
+    const S = D.sources, P = S.products || null;
     const card = (ic, num, title, text, cls) => el('div', { class: 'src-tile ' + (cls || '') }, el('span', { class: 'task-ico' }, icon(ic, 30)),
       el('div', { class: 'src-num' }, num), el('div', { class: 'task-title' }, title), el('p', { class: 'task-hint' }, text));
+    const step = (ic, text) => el('div', { class: 'step' }, el('b', {}, icon(ic, 22)), el('span', {}, text));
+    const scrollRes = () => { const r = document.getElementById('catres'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     return el('div', {},
       pageTitle('Sources', 'Every suggestion is picked from Ahlsell product data. Search it yourself.'),
       lineup(IC.cats.filter((c) => c.q).map((c) => ({ name: c.name, pic: productArt(c.key), active: ui.catQ === c.q,
-        onclick: () => { ui.catQ = ui.catQ === c.q ? '' : c.q; render(); document.getElementById('catres').scrollIntoView({ behavior: 'smooth', block: 'start' }); } })), 'Product types'),
+        onclick: () => { ui.catQ = ui.catQ === c.q ? '' : c.q; render(); scrollRes(); } })), 'Product types'),
       el('div', { class: 'search-hero' }, icon('search', 22),
-        el('input', { type: 'search', id: 'catq', value: ui.catQ, placeholder: 'Search ' + S.catalog_total.toLocaleString('sv-SE') + ' articles, e.g. "spegel 450x600"',
+        el('input', { type: 'search', id: 'catq', value: ui.catQ, placeholder: 'Search ' + n(S.catalog_total) + ' articles: name, brand, article, E- or RSK-nummer',
           oninput: (e) => { ui.catQ = e.target.value; renderCatalog(); } })),
       el('div', { class: 'chips-row' },
-        el('button', { type: 'button', class: 'chip-btn' + (ui.catOwn ? ' on' : ''), onclick: () => { ui.catOwn = !ui.catOwn; render(); } }, 'Ahlsell own brand only')),
+        el('button', { type: 'button', class: 'chip-btn' + (ui.catOwn ? ' on' : ''), onclick: () => { ui.catOwn = !ui.catOwn; render(); } }, 'Ahlsell own brand only'),
+        P ? el('button', { type: 'button', class: 'chip-btn' + (ui.catSrc === 'p' ? ' on' : ''), title: 'Only articles in Ahlsell\'s ' + P.date + ' export (with brand, E/RSK, ETIM, pictures)',
+          onclick: () => { ui.catSrc = ui.catSrc === 'p' ? 'all' : 'p'; render(); } }, 'In Ahlsell\'s export') : null),
+      P && P.top_brands ? el('div', { class: 'chips-row brands' }, el('span', { class: 'muted brands-label' }, 'Brand'),
+        P.top_brands.slice(0, 10).map(([b, k]) => el('button', { type: 'button', class: 'chip-btn' + (ui.catBrand === b ? ' on' : ''), title: n(k) + ' articles',
+          onclick: () => { ui.catBrand = ui.catBrand === b ? '' : b; render(); scrollRes(); } }, b))) : null,
       el('div', { id: 'catres' }),
       band2('What we search in.',
         el('div', { class: 'tasks' },
-          card('db', S.catalog_total.toLocaleString('sv-SE'), 'Articles we search', 'Everything below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
-          card('list', S.artikellista.toLocaleString('sv-SE'), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range.'),
-          card('cloud', S.index_docs, 'Shared search index', 'The hackathon\'s Azure index. Small: mostly the articles used in these quotes.')),
+          card('db', n(S.catalog_total), 'Articles we search', 'Everything below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
+          P ? card('tag', n(P.articles), 'Ahlsell product export', 'Hardware and fittings (beslag och inredning), exported ' + P.date + '. Brand, E-nummer, RSK-nummer, ETIM features, measures, pictures and links to ahlsell.se.', 'new') : null,
+          card('cloud', n(S.index_docs), 'Shared search index', 'The hackathon\'s Azure AI Search index: the same export plus special-order articles from the quotes. Brand, E-nummer and RSK-nummer are searchable there too.'),
+          card('list', n(S.artikellista), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range' + (P ? ', ' + n(P.overlap_artikellista) + ' of them also in the export' : '') + '.')),
         el('div', { class: 'steps' },
-          el('div', { class: 'step' }, el('b', {}, icon('tag', 22)), el('span', {}, S.own_brand + ' articles are Ahlsell own brand (A-Collection or Basic). We suggest them when another brand is named.')),
-          S.etim_classes ? el('div', { class: 'step' }, el('b', {}, icon('sparkle', 22)), el('span', {}, 'Each line is also sorted into a standard product class (ETIM, ' + S.etim_classes.toLocaleString('sv-SE') + ' classes).')) : null,
-          el('div', { class: 'step' }, el('b', {}, icon('hand', 22)), el('span', {}, 'Items marked CÄÄ75 are not stocked: they are special orders.')))));
+          P ? step('hand', 'One category, not Ahlsell\'s whole catalogue. An article you cannot find here may still exist: soap and paper dispensers, for example, are outside the export.') : null,
+          P ? step('tag', n(P.brands) + ' brands. ' + n(P.e_number) + ' articles carry an E-nummer and ' + n(P.rsk_number) + ' an RSK-nummer; ' + n(P.etim_features) + ' have ETIM features and ' + n(P.images) + ' a picture.') : null,
+          step('tag', n(S.own_brand) + ' articles are Ahlsell own brand (A-Collection or Basic). We suggest them when another brand is named.'),
+          S.etim_classes ? step('sparkle', 'Each line is also sorted into a standard product class (ETIM, ' + n(S.etim_classes) + ' classes).') : null,
+          step('hand', 'Items marked CÄÄ75 are not stocked: they are special orders.'))));
   }
   function renderCatalog() {
     const box = document.getElementById('catres');
     if (!box) return;
     const C = window.GLASS_CATALOG || [];
     const toks = ui.catQ.toLowerCase().split(/\s+/).filter(Boolean);
-    if (!toks.length && !ui.catOwn) { box.replaceChildren(); return; }
+    const brand = (ui.catBrand || '').toLowerCase();
+    if (!toks.length && !ui.catOwn && !brand && ui.catSrc === 'all') { box.replaceChildren(); return; }
     const hits = [];
     for (const a of C) {
       if (ui.catOwn && !a[4]) continue;
-      const t = (a[0] + ' ' + a[1] + ' ' + a[2]).toLowerCase();
+      if (ui.catSrc === 'p' && !a[12]) continue;
+      if (brand && (a[6] || '').toLowerCase() !== brand) continue;
+      const t = (a[0] + ' ' + a[1] + ' ' + a[2] + ' ' + (a[6] || '') + ' ' + (a[7] || '') + ' ' + (a[8] || '') + ' ' + (a[9] || '')).toLowerCase();
       if (toks.every((k) => t.includes(k))) hits.push(a);
       if (hits.length >= 60) break;
     }
     const catFor = (a) => IC.categorise({ parsed: { product_type: a[1] }, requirement_text: a[1] + ' ' + a[2] });
     box.replaceChildren(el('div', { class: 'card results' },
-      el('p', { class: 'muted' }, hits.length ? (hits.length === 60 ? 'First 60 matches' : hits.length + (hits.length === 1 ? ' match' : ' matches')) : 'No articles match. Try fewer words.'),
+      el('p', { class: 'muted' }, hits.length ? (hits.length === 60 ? 'First 60 matches' : hits.length + (hits.length === 1 ? ' match' : ' matches')) : 'No articles match. Try fewer words, or an article, E- or RSK-nummer.'),
       hits.map((a) => {
         const lines = usedIn[a[0]] || [];
-        return el('div', { class: 'res res-pic' }, productArt(catFor(a), 'xs'),
-          el('div', {}, el('div', { class: 'art-name' }, a[1]), el('div', { class: 'muted' }, (a[2] ? a[2] + ' · ' : '') + 'Article ' + a[0] + ' · unit ' + a[3],
-            a[4] ? el('span', { class: 'own' }, ' · own brand') : null, a[0] === 'CÄÄ75' ? el('span', { class: 'own' }, ' · special order') : null)),
+        const img = full(a[11], PFX.img), url = full(a[10], PFX.url);
+        const ids = [a[7] ? 'E ' + a[7] : null, a[8] ? 'RSK ' + a[8] : null].filter(Boolean).join(' · ');
+        return el('div', { class: 'res res-pic' },
+          img ? el('img', { class: 'res-img', src: img, alt: '', loading: 'lazy', onerror: (e) => { e.target.replaceWith(productArt(catFor(a), 'xs')); } }) : productArt(catFor(a), 'xs'),
+          el('div', {}, el('div', { class: 'art-name' }, a[1], a[6] ? el('span', { class: 'brand' }, a[6]) : null),
+            el('div', { class: 'muted' }, (a[2] ? a[2] + ' · ' : '') + 'Article ' + a[0] + ' · unit ' + a[3] + (ids ? ' · ' + ids : '') + (a[9] ? ' · ' + a[9] : ''),
+              a[4] ? el('span', { class: 'own' }, ' · own brand') : null, a[0] === 'CÄÄ75' ? el('span', { class: 'own' }, ' · special order') : null,
+              url ? [' · ', el('a', { href: url, target: '_blank', rel: 'noopener' }, 'ahlsell.se ↗')] : null)),
           lines.length ? el('button', { class: 'btn pill-outline', type: 'button', title: lines.join(', '), onclick: () => startReview({ project: 'all', band: 'all', cat: 'all', selected: lines[0], q: '' }) },
             'Suggested for ' + lines.length + (lines.length === 1 ? ' line' : ' lines')) : el('span'));
       })));
@@ -413,7 +434,7 @@
     if (!started) {
       return el('div', { class: 'ask' }, el('div', { class: 'ask-hero' }, el('div', { style: 'width:100%' },
         el('h1', { html: line ? 'What do you want to know about <em>' + esc(line.id) + '</em>?' : 'Where should we <em>start</em>?' }),
-        el('div', { class: 'ask-ctx' }, line ? line.requirement_text : 'Grounded in the 7,847-article catalog, the blueprints and this mapping run.'),
+        el('div', { class: 'ask-ctx' }, line ? line.requirement_text : 'Grounded in the ' + n(D.sources.catalog_total) + '-article Ahlsell catalog, the blueprints and this mapping run.'),
         ctx ? el('div', { style: 'margin-top:12px' }, ctx) : null,
         composer, suggestions,
         ui.noticeDismissed ? null : el('div', { class: 'notice' }, el('b', {}, 'You\'re in control of what Ask sees'),

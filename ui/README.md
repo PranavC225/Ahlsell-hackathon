@@ -7,6 +7,7 @@ works except Ask, which needs the Python server (`python -m glassmap.app_server`
 
 ```sh
 python3 -m glassmap.build_ui out/run_gpt-5.4-v2_*.jsonl   # writes ui/data.js and ui/catalog.js
+python3 -m glassmap.build_ui --refresh-catalog              # new catalog data only: rebuilds ui/catalog.js + Sources counters
 python3 -m glassmap.app_server                             # http://127.0.0.1:8770/ui/
 ```
 
@@ -19,7 +20,12 @@ Tabs:
   classes and confidence band. Accept / Reject / Pick are stored in `localStorage`; "Accept all green";
   "Export quote CSV" in the reference-quote columns.
 - **Blueprints**: every project PDF, its type and page count, the lines read from it; opens the PDF.
-- **Sources**: the AI Search index (41), ARTIKELLISTA (7,831), the union (7,847), ETIM; a catalog search.
+- **Sources**: Ahlsell's product export for hardware and fittings (`data/catalog/products/`, 6,686 articles,
+  exported 2026-11-03: brand, E-nummer, RSK-nummer, ETIM features, measures, pictures, links; field guide in its
+  README), the shared AI Search index (6,708 = the export + special-order articles), ARTIKELLISTA (7,831) and
+  their union (9,702). The catalog search matches name, description, brand, article, E- and RSK-nummer and
+  category, with brand chips, an "In Ahlsell's export" filter, product pictures and links to ahlsell.se.
+  The export is one category, not Ahlsell's whole catalogue: an article you cannot find may still exist.
 - **Ask**: a chatbot grounded in the selected line, a catalog search for the question and the run's
   evaluation summary (`POST /api/ask`, gpt-5.4-mini by default; cached, cost logged in `out/costs.jsonl`).
 - **Building** (replaces Impact): an interactive 3D model (three.js, vendored in `ui/vendor/three/`, MIT).
