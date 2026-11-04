@@ -11,7 +11,7 @@
   const ui = {
     tab: 'review', selected: D.rows[0] && D.rows[0].id, q: '', band: 'all', project: 'all', evalOn: false,
     askLine: null, askModel: 'gpt-5.4-mini', thread: [], askBusy: false,
-    noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', catQ: '', catOwn: false, catSrc: 'all', catBrand: '',
+    noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', askMenu: false, libraryOpen: false, libQ: '', catQ: '', catOwn: false, catSrc: 'all', catBrand: '',
     reviewing: false, bpProject: null, cat: 'all', roomProject: null, room: null, roomFloor: 'all', roomQ: '', roomAll: false, roomPlan: null,
   };
   const $view = document.getElementById('view');
@@ -582,8 +582,13 @@
     const started = ui.thread.length > 0;
     const ctx = line ? el('span', { class: 'ctx-pill' }, 'Context: ' + line.id, el('button', { type: 'button', title: 'Remove line context', onclick: () => { ui.askLine = null; render(); } }, '×')) : null;
     const composer = el('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); send(); } },
-      el('button', { type: 'button', class: 'icon-btn' + (line ? ' on' : ''), title: line ? 'Line context attached' : 'Attach the selected Review line as context',
-        onclick: () => { ui.askLine = ui.askLine ? null : ui.selected; render(); } }, '+'),
+      el('div', { class: 'plus-wrap' },
+        el('button', { type: 'button', class: 'icon-btn' + (line || ui.askMenu ? ' on' : ''), title: 'Add a blueprint or a review line', 'aria-haspopup': 'menu',
+          onclick: () => { ui.askMenu = !ui.askMenu; render(); } }, '+'),
+        ui.askMenu ? el('div', { class: 'plus-menu', role: 'menu' },
+          el('button', { type: 'button', role: 'menuitem', onclick: () => { ui.askMenu = false; ui.libraryOpen = true; render(); } }, el('b', {}, 'Blueprint from the library'), el('small', {}, 'Pick a plan and see it as a 3D room')),
+          el('button', { type: 'button', role: 'menuitem', onclick: () => { ui.askMenu = false; ui.askLine = ui.askLine ? null : ui.selected; render(); } },
+            el('b', {}, ui.askLine ? 'Remove the review line' : 'Selected review line'), el('small', {}, ui.askLine ? ui.askLine : 'Ask about the line open in Review'))) : null),
       el('textarea', { id: 'askbox', rows: 1, placeholder: line ? 'Ask about ' + line.id + '…' : 'Ask about a line, an article or a blueprint',
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } },
         oninput: (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; } }),
@@ -591,8 +596,9 @@
         el('option', { value: 'gpt-5.4-mini', selected: ui.askModel === 'gpt-5.4-mini' }, 'gpt-5.4-mini'), el('option', { value: 'gpt-5.4', selected: ui.askModel === 'gpt-5.4' }, 'gpt-5.4')),
       el('button', { type: 'submit', class: 'icon-btn send', title: 'Send', disabled: ui.askBusy }, '↑'));
     const suggestions = el('div', { class: 'suggest' }, (line ? SUGGEST_LINE : SUGGEST_FREE).map((s) => el('button', { type: 'button', onclick: () => send(s) }, s)));
+    const library = ui.libraryOpen ? libraryModal() : null;
     if (!started) {
-      return el('div', { class: 'ask' }, el('div', { class: 'ask-hero' }, el('div', { style: 'width:100%' },
+      return el('div', { class: 'ask' }, library, el('div', { class: 'ask-hero' }, el('div', { style: 'width:100%' },
         el('h1', { html: line ? 'What do you want to know about <em>' + esc(line.id) + '</em>?' : 'Where should we <em>start</em>?' }),
         el('div', { class: 'ask-ctx' }, line ? line.requirement_text : 'Grounded in the ' + n(D.sources.catalog_total) + '-article Ahlsell catalog, the blueprints and this mapping run.'),
         ctx ? el('div', { style: 'margin-top:12px' }, ctx) : null,
@@ -602,15 +608,77 @@
           el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => { ui.noticeDismissed = true; localStorage.setItem('glass-ask-notice', '1'); render(); } }, 'Dismiss'),
             el('button', { class: 'btn solid', type: 'button', onclick: () => go('sources') }, 'See the sources'))))));
     }
-    return el('div', { class: 'ask' },
+    return el('div', { class: 'ask' }, library,
       el('div', { class: 'thread', id: 'thread' }, ui.thread.map(msgView), ui.askBusy ? el('div', { class: 'msg bot' }, el('div', { class: 'av' }, '✦'), el('div', { class: 'body' }, el('span', { class: 'typing' }, el('i'), el('i'), el('i')))) : null),
       el('div', { class: 'composer-dock' }, ctx ? el('div', { style: 'text-align:center' }, ctx) : null, composer,
-        el('div', { class: 'suggest' }, el('button', { type: 'button', onclick: () => { ui.thread = []; render(); } }, 'New chat'))));
+        el('div', { class: 'suggest' }, el('button', { type: 'button', onclick: () => { ui.thread.forEach((m) => m.viewer && m.viewer.dispose()); ui.thread = []; render(); } }, 'New chat'))));
+  }
+  // ---- blueprint library + rendered rooms (scripted layout for the sample; other plans: not yet)
+  const LIB = window.GLASS_LIBRARY || { samples: [] };
+  function libraryItems() {
+    const items = LIB.samples.map((x) => ({ ...x, group: 'Samples' }));
+    (D.blueprints || []).forEach((p) => p.docs.filter((d) => /floor plan|setting-out|drawing/.test(d.kind)).forEach((d) => items.push({
+      id: d.path, name: d.name.replace(/\.pdf$/, ''), kind: d.kind.charAt(0).toUpperCase() + d.kind.slice(1), pdf: d.path, thumb: d.thumb, group: projName(p.key) })));
+    return items;
+  }
+  function libraryModal() {
+    const q = (ui.libQ || '').toLowerCase();
+    const items = libraryItems().filter((x) => !q || (x.name + ' ' + x.kind + ' ' + x.group).toLowerCase().includes(q));
+    const groups = [...new Set(items.map((x) => x.group))];
+    const close = () => { ui.libraryOpen = false; render(); };
+    return el('div', { class: 'lib-overlay', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+      el('div', { class: 'lib-sheet', role: 'dialog', 'aria-label': 'Blueprint library' },
+        el('div', { class: 'lib-head' }, el('h2', {}, 'Blueprint library'), el('button', { type: 'button', class: 'panel-close', 'aria-label': 'Close', onclick: close }, '×')),
+        el('p', { class: 'muted' }, 'Choose a plan. Ask builds it as a 3D room you can click through to Ahlsell products.'),
+        el('input', { type: 'search', class: 'search-sm', placeholder: 'Find a blueprint', value: ui.libQ || '', oninput: (e) => { ui.libQ = e.target.value; render(); const i = document.querySelector('.lib-sheet input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }),
+        el('div', { class: 'lib-body' }, groups.map((gname) => el('section', {},
+          el('h3', {}, gname),
+          el('div', { class: 'lib-grid' }, items.filter((x) => x.group === gname).map((x) => el('button', { type: 'button', class: 'lib-item', onclick: () => pickBlueprint(x) },
+            el('span', { class: 'lib-thumb' }, x.thumb ? el('img', { src: x.thumb, alt: '', loading: 'lazy' }) : null),
+            el('b', {}, x.name), el('small', {}, x.kind + (x.layout ? ' · ready to render' : ''))))))))));
+  }
+  function pickBlueprint(x) {
+    ui.libraryOpen = false; ui.libQ = '';
+    ui.thread.push({ role: 'user', content: 'Render this blueprint as a 3D room: ' + x.name, attach: x });
+    if (x.layout) {
+      const its = x.layout.items.filter((i) => i.key);
+      const counts = {};
+      its.forEach((i) => { counts[i.label] = (counts[i.label] || 0) + 1; });
+      ui.thread.push({ role: 'assistant', kind: 'room', bp: x,
+        content: '**' + x.name + '** as a 3D room: ' + x.layout.room.width + ' × ' + x.layout.room.depth + ' m, ' + x.layout.doors.length + ' doors, ' + its.length + ' items. ' +
+          'Click any item to see where to buy it. Ahlsell articles: the mirror, picture hooks for the art, door handles, door stops and the window handle. The furniture links to an external shop.',
+        meta: 'Layout: ' + (x.layout.source === 'scripted' ? 'prepared for this sample (scripted mock-up)' : x.layout.source) });
+    } else {
+      ui.thread.push({ role: 'assistant', content: 'I can\'t build a 3D room from **' + x.name + '** yet. In this mock-up only the sample plan has a prepared layout; reading other plans with a vision model is the next step. You can still open the drawing: ' + x.name + '.', link: x.pdf });
+    }
+    render();
+    setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
+  }
+  function roomNode(m) {
+    if (m.node) return m.node;
+    const stage = el('div', { class: 'ask-room-stage' });
+    const hover = el('span', { class: 'room-hover' }, '');
+    const panel = el('aside', { class: 'product-panel' });
+    const tools = el('div', { class: 'ask-room-tools' },
+      el('button', { type: 'button', class: 'btn', onclick: () => m.viewer && m.viewer.reset() }, 'Reset view'),
+      el('button', { type: 'button', class: 'btn', onclick: () => m.viewer && m.viewer.topView() }, 'Plan view'),
+      el('a', { class: 'btn', href: m.bp.pdf, target: '_blank', rel: 'noopener' }, 'Open blueprint ↗'));
+    m.node = el('div', { class: 'ask-room' }, stage, el('div', { class: 'ask-room-hint' }, 'Drag to look around · scroll to zoom · click an item'), hover, panel, tools);
+    import('./room3d.js').then((mod) => {
+      m.viewer = mod.mountRoom(stage, m.bp.layout, { autoRotate: true,
+        onItem: (key) => showProduct(key, panel), onHover: (label) => { hover.textContent = label || ''; } });
+    }).catch((e) => { stage.replaceChildren(el('p', { class: 'muted', style: 'padding:30px' }, '3D view could not start: ' + e.message)); });
+    return m.node;
   }
   function msgView(m) {
-    if (m.role === 'user') return el('div', { class: 'msg user' }, el('div', { class: 'av' }, 'S'), el('div', { class: 'body' }, m.content));
+    if (m.role === 'user') return el('div', { class: 'msg user' }, el('div', { class: 'av' }, 'S'), el('div', { class: 'body' },
+      m.attach ? el('div', { class: 'attach' }, m.attach.thumb ? el('img', { src: m.attach.thumb, alt: '' }) : null, el('span', {}, el('b', {}, m.attach.name), el('br'), el('small', {}, m.attach.kind))) : null,
+      m.content));
+    if (m.kind === 'room') return el('div', { class: 'msg bot' }, el('div', { class: 'av' }, '✦'), el('div', {},
+      el('div', { class: 'body', html: md(m.content) }), roomNode(m), m.meta ? el('div', { class: 'meta' }, m.meta) : null));
     return el('div', { class: 'msg bot' }, el('div', { class: 'av' }, '✦'), el('div', {},
       el('div', { class: 'body', html: md(m.content) }),
+      m.link ? el('a', { class: 'btn pill-ghost', href: m.link, target: '_blank', rel: 'noopener', style: 'margin-top:8px' }, 'Open the drawing ↗') : null,
       m.cited && m.cited.length ? el('div', { class: 'cites' }, m.cited.map((c) => el('span', { title: c.description }, c.article_no + ' · ' + c.name))) : null,
       m.meta ? el('div', { class: 'meta' }, m.meta) : null));
   }
@@ -618,7 +686,7 @@
     const box = document.getElementById('askbox');
     const q = (text || (box && box.value) || '').trim();
     if (!q || ui.askBusy) return;
-    const history = ui.thread.map((m) => ({ role: m.role, content: m.content }));
+    const history = ui.thread.map((m) => ({ role: m.role, content: m.content }));   // rendered rooms are sent as their text summary
     ui.thread.push({ role: 'user', content: q });
     ui.askBusy = true; render();
     try {
@@ -692,14 +760,14 @@
           el('button', { type: 'button', class: 'chip-btn', onclick: () => go('sources', { catQ: q }) }, 'Find ' + name.toLowerCase() + ' articles')))));
   }
   const ROOM = D.room || {};
-  function showProduct(key) {
-    const panel = document.getElementById('product-panel');
+  function showProduct(key, panelEl) {
+    const panel = panelEl || document.getElementById('product-panel');
     if (!panel) return;
     const it = key && ROOM[key];
     if (!it) { panel.classList.remove('open'); panel.replaceChildren(); return; }
     const [main, ...similar] = it.products;
     panel.replaceChildren(...[
-      el('button', { type: 'button', class: 'panel-close', 'aria-label': 'Close', onclick: () => showProduct(null) }, '×'),
+      el('button', { type: 'button', class: 'panel-close', 'aria-label': 'Close', onclick: () => showProduct(null, panel) }, '×'),
       el('div', { class: 'eyebrow' }, it.label),
       it.note ? el('p', { class: 'muted' }, it.note) : null,
       main ? el('div', { class: 'prod-main' },

@@ -55,6 +55,11 @@ Tabs:
   The export is one category, not Ahlsell's whole catalogue: an article you cannot find may still exist.
 - **Ask**: a chatbot grounded in the selected line, a catalog search for the question and the run's
   evaluation summary (`POST /api/ask`, gpt-5.4-mini by default; cached, cost logged in `out/costs.jsonl`).
+- **Ask → + → Blueprint from the library**: a sheet with the blueprint library (the sample furniture plan
+  `ui/library/sample-living-room.pdf`, plus the projects' floor plans and setting-out drawings). Picking the sample
+  renders it as a clickable 3D room in the chat (`ui/room3d.js`, layout in `ui/library/library.js`; scripted
+  mock-up, no model call, so it also works on the static site). Fittings link to Ahlsell articles, furniture to an
+  IKEA search. Other blueprints answer that they cannot be built yet (vision reading is the next step).
 - **Building** (replaces Impact): an interactive 3D model (three.js, vendored in `ui/vendor/three/`, MIT).
   A building shell textured with the elevation drawing; zooming in turns the walls to glass and reveals a
   schematic installation model (heating, return, cold water, drainage, ventilation, vent pipes, units).

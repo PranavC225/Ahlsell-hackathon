@@ -182,6 +182,15 @@ EXTERNAL_ITEMS = {   # not in Ahlsell's range: search at another shop, labelled 
     "chair": ("Wooden chair", "trästol"),
     "sofa": ("Sofa", "soffa vit"),
     "rug": ("Rug", "matta beige"),
+    # items of the sample furniture plan in Ask's blueprint library
+    "armchair": ("Armchair", "fåtölj"),
+    "side_table": ("Side table", "sidobord"),
+    "coffee_table": ("Coffee table", "soffbord"),
+    "pouf": ("Pouf", "puff"),
+    "bench": ("Bench", "bänk"),
+    "floor_lamp": ("Floor lamp", "golvlampa"),
+    "table_lamp": ("Table lamp", "bordslampa"),
+    "media_console": ("Media console", "tv-bänk"),
 }
 
 
