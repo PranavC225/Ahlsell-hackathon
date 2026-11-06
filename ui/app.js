@@ -11,8 +11,8 @@
   const ui = {
     tab: 'review', selected: D.rows[0] && D.rows[0].id, q: '', band: 'all', project: 'all', evalOn: false,
     askLine: null, askModel: 'gpt-5.4-mini', thread: [], askBusy: false,
-    noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', catQ: '', catOwn: false, catSrc: 'all', catBrand: '',
-    reviewing: false, bpProject: null, cat: 'all',
+    noticeDismissed: localStorage.getItem('glass-ask-notice') === '1', askMenu: false, libraryOpen: false, libQ: '', catQ: '', catOwn: false, catSrc: 'all', catBrand: '',
+    reviewing: false, bpProject: null, cat: 'all', roomProject: null, room: null, roomFloor: 'all', roomQ: '', roomAll: false, roomPlan: null,
   };
   const $view = document.getElementById('view');
   const byId = Object.fromEntries(D.rows.map((r) => [r.id, r]));
@@ -171,8 +171,137 @@
     if (!rows.find((r) => r.id === ui.selected) && rows[0]) ui.selected = rows[0].id;
     go('review');
   }
+  // ------------------------------------------------------------------ rooms (project -> rooms -> items with quantities)
+  const ROOMS = D.rooms || {};
+  const FLOOR_NAMES = { 0: 'Floor 0', 1: 'Floor 1', 2: 'Floor 2', 3: 'Floor 3' };
+  function openProject(k) {
+    if (ROOMS[k]) { Object.assign(ui, { roomProject: k, room: null, roomFloor: 'all', roomQ: '', reviewing: false }); go('review'); window.scrollTo(0, 0); }
+    else startReview({ project: k, band: 'all', cat: 'all' });
+  }
+  function qtyBadge(it) {
+    return el('span', { class: 'qty' + (it.assumed ? ' assumed' : '') , title: it.assumed ? 'No count in the document: 1 per room assumed' : 'Count stated in the room description' },
+      el('b', {}, it.qty), el('small', {}, it.assumed ? 'st · assumed' : 'st'));
+  }
+  function roomCountSummary(r) {
+    const n = r.items.reduce((a, it) => a + it.qty, 0);
+    return r.items.length ? r.items.length + (r.items.length === 1 ? ' item' : ' items') + ' · ' + n + ' pcs' : 'No fittings listed';
+  }
+  function projectRoomsView() {
+    const P = ROOMS[ui.roomProject];
+    const floors = [...new Set(P.rooms.map((r) => r.floor))].filter((f) => f != null).sort();
+    const planFor = (f) => { const r = P.rooms.find((x) => x.floor === f && x.plans.length); return r ? P.plans[r.plans[0].plan] : null; };
+    const q = (ui.roomQ || '').toLowerCase();
+    const shown = P.rooms.filter((r) => (ui.roomFloor === 'all' || r.floor === ui.roomFloor) && (ui.roomAll || r.items.length) &&
+      (!q || (r.code + ' ' + r.name + ' ' + r.items.map((i) => i.text).join(' ')).toLowerCase().includes(q)));
+    const withItems = P.rooms.filter((r) => r.items.length).length;
+    const fmt = (v) => (v == null ? '–' : Number.isInteger(v) ? v : v.toFixed(1));
+    return el('div', {},
+      crumb(['Review', projName(ui.roomProject)], () => { ui.roomProject = null; render(); }),
+      pageTitle(projName(ui.roomProject), P.rooms.length + ' rooms in the room description · ' + withItems + ' with fittings. Pick a room to see what it needs and where it is.'),
+      lineup([{ name: 'All floors', pic: productArt('other'), active: ui.roomFloor === 'all', tag: P.rooms.filter((r) => r.items.length).length + ' rooms', onclick: () => { ui.roomFloor = 'all'; render(); } }]
+        .concat(floors.map((f) => { const pl = planFor(f); return { name: FLOOR_NAMES[f] || 'Floor ' + f, pic: paperArt(pl && pl.img), active: ui.roomFloor === f,
+          tag: P.rooms.filter((r) => r.floor === f && r.items.length).length + ' rooms', tagCls: 'new', onclick: () => { ui.roomFloor = f; render(); } }; })), 'Floors'),
+      el('div', { class: 'bar-simple' },
+        el('input', { type: 'search', class: 'search-sm', value: ui.roomQ || '', placeholder: 'Find a room or item', oninput: (e) => { ui.roomQ = e.target.value; const g = document.getElementById('room-grid'); if (g) { render(); const i = document.querySelector('.bar-simple input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }),
+        el('button', { type: 'button', class: 'chip-btn' + (ui.roomAll ? ' on' : ''), onclick: () => { ui.roomAll = !ui.roomAll; render(); } }, 'Include rooms without fittings'),
+        el('button', { type: 'button', class: 'btn pill-outline', onclick: () => startReview({ project: ui.roomProject, band: 'all', cat: 'all' }) }, 'See all tender lines')),
+      el('div', { class: 'room-grid', id: 'room-grid' }, shown.map((r) => el('button', { type: 'button', class: 'room-card', onclick: () => { ui.room = r.code; render(); window.scrollTo(0, 0); } },
+        el('div', { class: 'room-code' }, r.code, r.plans.length ? el('span', { class: 'pin', title: 'Located on the floor plan' }, '◉') : null),
+        el('div', { class: 'room-name' }, r.name),
+        el('div', { class: 'muted' }, roomCountSummary(r)),
+        el('div', { class: 'room-chips' }, r.items.slice(0, 4).map((it) => el('span', { class: 'chip' + (it.line_id ? ' mapped' : '') }, it.qty + '× ' + it.text.replace(/\s*\(Vb\)/i, '').slice(0, 26))),
+          r.items.length > 4 ? el('span', { class: 'chip' }, '+' + (r.items.length - 4)) : null)))),
+      band2('Totals across rooms.',
+        el('p', { class: 'muted' }, 'Fittings we can tie to a tender line, summed over the rooms, next to the customer\'s own count and what the specialist quoted.'),
+        el('div', { class: 'card' }, el('table', { class: 'metrics' },
+          el('thead', {}, el('tr', {}, ['Item', 'Rooms', 'From the room description', "Customer's count", 'Specialist quoted', ''].map((h) => el('th', {}, h)))),
+          el('tbody', {}, P.totals.map((t) => {
+            const diff = t.quoted != null && t.qty !== t.quoted;
+            return el('tr', {}, el('td', {}, t.label), el('td', {}, t.rooms),
+              el('td', {}, el('b', {}, fmt(t.qty)), t.assumed ? el('small', { class: 'muted' }, ' (' + t.assumed + ' assumed)') : null),
+              el('td', {}, fmt(t.customer)), el('td', {}, fmt(t.quoted), diff ? el('span', { class: 'flag' }, ' differs') : null),
+              el('td', {}, el('button', { type: 'button', class: 'btn', onclick: () => startReview({ project: ui.roomProject, band: 'all', cat: 'all', selected: t.line_id }) }, 'Open line')));
+          })))),
+        el('p', { class: 'muted', style: 'margin-top:12px' }, 'Where the room description is short of the counts (e.g. KL1), some rooms name the hook rail without a count, or the rest is listed in the client\'s Typrum standard, which is not in the pack.')));
+  }
+  function roomView() {
+    const P = ROOMS[ui.roomProject];
+    const idx = P.rooms.findIndex((r) => r.code === ui.room);
+    const r = P.rooms[idx];
+    const list = P.rooms.filter((x) => x.items.length || ui.roomAll);
+    const li = list.findIndex((x) => x.code === r.code);
+    const nav = (d) => { const n = list[li + d]; if (n) { ui.room = n.code; render(); } };
+    if (!ui.roomPlan || !r.plans.find((p) => p.plan === ui.roomPlan)) ui.roomPlan = r.plans[0] && r.plans[0].plan;
+    const pl = r.plans.find((p) => p.plan === ui.roomPlan);
+    const plan = pl && P.plans[pl.plan];
+    const items = r.items.map((it) => {
+      const row = it.line_id && byId[it.line_id];
+      const c = row && cand(row, row.judge.article_no);
+      return el('div', { class: 'room-item' },
+        qtyBadge(it),
+        el('div', {},
+          el('div', { class: 'art-name' }, it.text),
+          it.by_client ? el('span', { class: 'chip' }, 'Supplied by the client (Vb)') : null,
+          row ? el('div', { class: 'muted' }, el('span', { class: 'dot-band ' + band(row) }), ' ',
+            c ? 'Suggested: ' + c.name + ' · ' + c.article_no : DECISION_TEXT[row.judge.decision]) : el('div', { class: 'muted' }, 'Not mapped to a tender line yet'),
+        ),
+        row ? el('button', { type: 'button', class: 'btn pill-outline', onclick: () => startReview({ project: ui.roomProject, band: 'all', cat: 'all', selected: row.id }) }, 'Open line')
+          : el('button', { type: 'button', class: 'btn', onclick: () => go('sources', { catQ: it.text.split(/[ ,]/)[0].toLowerCase() }) }, 'Search catalog'));
+    });
+    return el('div', {},
+      crumb(['Review', projName(ui.roomProject), r.code + ' ' + r.name], () => { ui.room = null; render(); }),
+      el('div', { class: 'room-head' },
+        el('div', {}, el('h1', { class: 'room-title' }, r.name), el('p', { class: 'muted' }, 'Room ' + r.code + (r.floor != null ? ' · floor ' + r.floor : '') + ' · ' + roomCountSummary(r) + ' · room description p. ' + r.page + ' ',
+          el('a', { href: pdfHref(P.source, r.page), target: '_blank', rel: 'noopener' }, 'open ↗'))),
+        el('div', { class: 'actions' },
+          el('button', { type: 'button', class: 'btn', disabled: li <= 0, onclick: () => nav(-1) }, '‹ Previous room'),
+          el('button', { type: 'button', class: 'btn', disabled: li >= list.length - 1, onclick: () => nav(1) }, 'Next room ›'))),
+      el('div', { class: 'room-layout' },
+        el('section', { class: 'card room-items' }, el('div', { class: 'block-label' }, 'What this room needs'),
+          items.length ? items : el('p', { class: 'muted' }, 'The room description lists no fittings for this room.')),
+        el('section', { class: 'card plan-card' },
+          el('div', { class: 'plan-head' }, el('div', { class: 'block-label' }, 'Where it is'),
+            r.plans.length > 1 ? el('div', { class: 'seg' }, r.plans.map((p) => el('button', { type: 'button', class: 'seg-btn' + (p.plan === ui.roomPlan ? ' on' : ''), onclick: () => { ui.roomPlan = p.plan; render(); } }, P.plans[p.plan].name))) : null),
+          plan ? planViewer(plan, pl, r.code)
+            : r.fallback_plan ? [el('div', { class: 'note' }, el('b', {}, 'Note'), 'Room ' + r.code + ' is not labelled on the drawings. Showing the floor plan its neighbouring rooms are on.'),
+              planViewer(P.plans[r.fallback_plan], null, r.code)]
+            : el('p', { class: 'muted' }, 'This room is not on the floor plans in the pack.'),
+          (plan || P.plans[r.fallback_plan]) ? el('p', { class: 'muted' }, 'Drawing ' + (plan || P.plans[r.fallback_plan]).name + ' · ',
+            el('a', { href: pdfHref((plan || P.plans[r.fallback_plan]).drawing, (plan || P.plans[r.fallback_plan]).page), target: '_blank', rel: 'noopener' }, 'Open the drawing ↗')) : null)));
+  }
+  function planViewer(plan, pl, code) {
+    const st = { s: pl ? 2.4 : 1, x: 0, y: 0 };
+    const img = el('img', { src: plan.img, alt: 'Floor plan ' + plan.name, draggable: 'false' });
+    const marker = pl ? el('div', { class: 'plan-marker', style: `left:${pl.x * 100}%;top:${pl.y * 100}%` }, el('span', {}, code)) : el('span');
+    const inner = el('div', { class: 'plan-inner' }, img, marker);
+    const vp = el('div', { class: 'plan-viewport' }, inner);
+    const apply = () => { inner.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.s})`; if (pl) marker.style.transform = `translate(-50%, -50%) scale(${1 / st.s})`; };
+    const center = () => {   // put the room in the middle of the viewport
+      if (!pl) { st.x = 0; st.y = (vp.clientHeight - inner.offsetHeight) / 2; apply(); return; }
+      const w = vp.clientWidth, h = inner.offsetHeight || vp.clientHeight;
+      st.x = w / 2 - pl.x * w * st.s; st.y = vp.clientHeight / 2 - pl.y * h * st.s; apply();
+    };
+    img.addEventListener('load', center);
+    setTimeout(center, 60);
+    const zoom = (f) => { const w = vp.clientWidth / 2, h = vp.clientHeight / 2; const ns = Math.min(8, Math.max(1, st.s * f)); st.x = w - (w - st.x) * ns / st.s; st.y = h - (h - st.y) * ns / st.s; st.s = ns; apply(); };
+    vp.addEventListener('wheel', (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, { passive: false });
+    let drag = null;
+    vp.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - st.x, y: e.clientY - st.y }; vp.setPointerCapture(e.pointerId); vp.classList.add('dragging'); });
+    vp.addEventListener('pointermove', (e) => { if (drag) { st.x = e.clientX - drag.x; st.y = e.clientY - drag.y; apply(); } });
+    vp.addEventListener('pointerup', () => { drag = null; vp.classList.remove('dragging'); });
+    return el('div', { class: 'plan-wrap' }, vp,
+      el('div', { class: 'plan-tools' },
+        el('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1.4) }, '+'),
+        el('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.4) }, '−'),
+        el('button', { type: 'button', 'aria-label': 'Show the whole plan', onclick: () => { st.s = 1; st.x = 0; st.y = 0; apply(); } }, '⤢'),
+        pl ? el('button', { type: 'button', 'aria-label': 'Back to the room', onclick: () => { st.s = 2.4; center(); } }, '◉') : null));
+  }
+
   function reviewView() {
-    return ui.reviewing ? reviewWorkspace() : reviewHome();
+    if (ui.reviewing) return reviewWorkspace();
+    if (ui.roomProject && ui.room) return roomView();
+    if (ui.roomProject) return projectRoomsView();
+    return reviewHome();
   }
   function reviewHome() {
     const c = counts('all');
@@ -182,7 +311,7 @@
       el('span', { class: 'task-hint' }, BAND_TEXT[b].hint));
     return el('div', {},
       pageTitle('Review', 'Check the article we suggest for each tender line.'),
-      projectLineup((k) => startReview({ project: k, band: 'all', cat: 'all' }), (k) => D.rows.filter((r) => r.project === k).length + ' lines'),
+      projectLineup((k) => openProject(k), (k) => ROOMS[k] ? ROOMS[k].rooms.filter((r) => r.items.length).length + ' rooms' : D.rows.filter((r) => r.project === k).length + ' lines'),
       band2('Browse by product type.', categoryLineup((k) => startReview({ cat: k, project: 'all', band: 'all' }), D.rows)),
       band2('Work by how sure we are.', el('div', { class: 'tasks' }, task('green', 'check'), task('amber', 'eye'), task('red', 'hand')),
         el('div', { class: 'steps' },
@@ -477,8 +606,13 @@
     const started = ui.thread.length > 0;
     const ctx = line ? el('span', { class: 'ctx-pill' }, 'Context: ' + line.id, el('button', { type: 'button', title: 'Remove line context', onclick: () => { ui.askLine = null; render(); } }, '×')) : null;
     const composer = el('form', { class: 'composer', onsubmit: (e) => { e.preventDefault(); send(); } },
-      el('button', { type: 'button', class: 'icon-btn' + (line ? ' on' : ''), title: line ? 'Line context attached' : 'Attach the selected Review line as context',
-        onclick: () => { ui.askLine = ui.askLine ? null : ui.selected; render(); } }, '+'),
+      el('div', { class: 'plus-wrap' },
+        el('button', { type: 'button', class: 'icon-btn' + (line || ui.askMenu ? ' on' : ''), title: 'Add a blueprint or a review line', 'aria-haspopup': 'menu',
+          onclick: () => { ui.askMenu = !ui.askMenu; render(); } }, '+'),
+        ui.askMenu ? el('div', { class: 'plus-menu', role: 'menu' },
+          el('button', { type: 'button', role: 'menuitem', onclick: () => { ui.askMenu = false; ui.libraryOpen = true; render(); } }, el('b', {}, 'Blueprint from the library'), el('small', {}, 'Pick a plan and see it as a 3D room')),
+          el('button', { type: 'button', role: 'menuitem', onclick: () => { ui.askMenu = false; ui.askLine = ui.askLine ? null : ui.selected; render(); } },
+            el('b', {}, ui.askLine ? 'Remove the review line' : 'Selected review line'), el('small', {}, ui.askLine ? ui.askLine : 'Ask about the line open in Review'))) : null),
       el('textarea', { id: 'askbox', rows: 1, placeholder: line ? 'Ask about ' + line.id + '…' : 'Ask about a line, an article or a blueprint',
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } },
         oninput: (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px'; } }),
@@ -486,8 +620,9 @@
         el('option', { value: 'gpt-5.4-mini', selected: ui.askModel === 'gpt-5.4-mini' }, 'gpt-5.4-mini'), el('option', { value: 'gpt-5.4', selected: ui.askModel === 'gpt-5.4' }, 'gpt-5.4')),
       el('button', { type: 'submit', class: 'icon-btn send', title: 'Send', disabled: ui.askBusy }, '↑'));
     const suggestions = el('div', { class: 'suggest' }, (line ? SUGGEST_LINE : SUGGEST_FREE).map((s) => el('button', { type: 'button', onclick: () => send(s) }, s)));
+    const library = ui.libraryOpen ? libraryModal() : null;
     if (!started) {
-      return el('div', { class: 'ask' }, el('div', { class: 'ask-hero' }, el('div', { style: 'width:100%' },
+      return el('div', { class: 'ask' }, library, el('div', { class: 'ask-hero' }, el('div', { style: 'width:100%' },
         el('h1', { html: line ? 'What do you want to know about <em>' + esc(line.id) + '</em>?' : 'Where should we <em>start</em>?' }),
         el('div', { class: 'ask-ctx' }, line ? line.requirement_text : 'Grounded in the ' + n(D.sources.catalog_total) + '-article Ahlsell catalog, the blueprints and this mapping run.'),
         ctx ? el('div', { style: 'margin-top:12px' }, ctx) : null,
@@ -497,15 +632,77 @@
           el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', onclick: () => { ui.noticeDismissed = true; localStorage.setItem('glass-ask-notice', '1'); render(); } }, 'Dismiss'),
             el('button', { class: 'btn solid', type: 'button', onclick: () => go('sources') }, 'See the sources'))))));
     }
-    return el('div', { class: 'ask' },
+    return el('div', { class: 'ask' }, library,
       el('div', { class: 'thread', id: 'thread' }, ui.thread.map(msgView), ui.askBusy ? el('div', { class: 'msg bot' }, el('div', { class: 'av' }, '✦'), el('div', { class: 'body' }, el('span', { class: 'typing' }, el('i'), el('i'), el('i')))) : null),
       el('div', { class: 'composer-dock' }, ctx ? el('div', { style: 'text-align:center' }, ctx) : null, composer,
-        el('div', { class: 'suggest' }, el('button', { type: 'button', onclick: () => { ui.thread = []; render(); } }, 'New chat'))));
+        el('div', { class: 'suggest' }, el('button', { type: 'button', onclick: () => { ui.thread.forEach((m) => m.viewer && m.viewer.dispose()); ui.thread = []; render(); } }, 'New chat'))));
+  }
+  // ---- blueprint library + rendered rooms (scripted layout for the sample; other plans: not yet)
+  const LIB = window.GLASS_LIBRARY || { samples: [] };
+  function libraryItems() {
+    const items = LIB.samples.map((x) => ({ ...x, group: 'Samples' }));
+    (D.blueprints || []).forEach((p) => p.docs.filter((d) => /floor plan|setting-out|drawing/.test(d.kind)).forEach((d) => items.push({
+      id: d.path, name: d.name.replace(/\.pdf$/, ''), kind: d.kind.charAt(0).toUpperCase() + d.kind.slice(1), pdf: d.path, thumb: d.thumb, group: projName(p.key) })));
+    return items;
+  }
+  function libraryModal() {
+    const q = (ui.libQ || '').toLowerCase();
+    const items = libraryItems().filter((x) => !q || (x.name + ' ' + x.kind + ' ' + x.group).toLowerCase().includes(q));
+    const groups = [...new Set(items.map((x) => x.group))];
+    const close = () => { ui.libraryOpen = false; render(); };
+    return el('div', { class: 'lib-overlay', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+      el('div', { class: 'lib-sheet', role: 'dialog', 'aria-label': 'Blueprint library' },
+        el('div', { class: 'lib-head' }, el('h2', {}, 'Blueprint library'), el('button', { type: 'button', class: 'panel-close', 'aria-label': 'Close', onclick: close }, '×')),
+        el('p', { class: 'muted' }, 'Choose a plan. Ask builds it as a 3D room you can click through to Ahlsell products.'),
+        el('input', { type: 'search', class: 'search-sm', placeholder: 'Find a blueprint', value: ui.libQ || '', oninput: (e) => { ui.libQ = e.target.value; render(); const i = document.querySelector('.lib-sheet input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }),
+        el('div', { class: 'lib-body' }, groups.map((gname) => el('section', {},
+          el('h3', {}, gname),
+          el('div', { class: 'lib-grid' }, items.filter((x) => x.group === gname).map((x) => el('button', { type: 'button', class: 'lib-item', onclick: () => pickBlueprint(x) },
+            el('span', { class: 'lib-thumb' }, x.thumb ? el('img', { src: x.thumb, alt: '', loading: 'lazy' }) : null),
+            el('b', {}, x.name), el('small', {}, x.kind + (x.layout ? ' · ready to render' : ''))))))))));
+  }
+  function pickBlueprint(x) {
+    ui.libraryOpen = false; ui.libQ = '';
+    ui.thread.push({ role: 'user', content: 'Render this blueprint as a 3D room: ' + x.name, attach: x });
+    if (x.layout) {
+      const its = x.layout.items.filter((i) => i.key);
+      const counts = {};
+      its.forEach((i) => { counts[i.label] = (counts[i.label] || 0) + 1; });
+      ui.thread.push({ role: 'assistant', kind: 'room', bp: x,
+        content: '**' + x.name + '** as a 3D room: ' + x.layout.room.width + ' × ' + x.layout.room.depth + ' m, ' + x.layout.doors.length + ' doors, ' + its.length + ' items. ' +
+          'Click any item to see where to buy it. Ahlsell articles: the mirror, picture hooks for the art, door handles, door stops and the window handle. The furniture links to an external shop.',
+        meta: 'Layout: ' + (x.layout.source === 'scripted' ? 'prepared for this sample (scripted mock-up)' : x.layout.source) });
+    } else {
+      ui.thread.push({ role: 'assistant', content: 'I can\'t build a 3D room from **' + x.name + '** yet. In this mock-up only the sample plan has a prepared layout; reading other plans with a vision model is the next step. You can still open the drawing: ' + x.name + '.', link: x.pdf });
+    }
+    render();
+    setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 50);
+  }
+  function roomNode(m) {
+    if (m.node) return m.node;
+    const stage = el('div', { class: 'ask-room-stage' });
+    const hover = el('span', { class: 'room-hover' }, '');
+    const panel = el('aside', { class: 'product-panel' });
+    const tools = el('div', { class: 'ask-room-tools' },
+      el('button', { type: 'button', class: 'btn', onclick: () => m.viewer && m.viewer.reset() }, 'Reset view'),
+      el('button', { type: 'button', class: 'btn', onclick: () => m.viewer && m.viewer.topView() }, 'Plan view'),
+      el('a', { class: 'btn', href: m.bp.pdf, target: '_blank', rel: 'noopener' }, 'Open blueprint ↗'));
+    m.node = el('div', { class: 'ask-room' }, stage, el('div', { class: 'ask-room-hint' }, 'Drag to look around · scroll to zoom · click an item'), hover, panel, tools);
+    import('./room3d.js').then((mod) => {
+      m.viewer = mod.mountRoom(stage, m.bp.layout, { autoRotate: true,
+        onItem: (key) => showProduct(key, panel), onHover: (label) => { hover.textContent = label || ''; } });
+    }).catch((e) => { stage.replaceChildren(el('p', { class: 'muted', style: 'padding:30px' }, '3D view could not start: ' + e.message)); });
+    return m.node;
   }
   function msgView(m) {
-    if (m.role === 'user') return el('div', { class: 'msg user' }, el('div', { class: 'av' }, 'S'), el('div', { class: 'body' }, m.content));
+    if (m.role === 'user') return el('div', { class: 'msg user' }, el('div', { class: 'av' }, 'S'), el('div', { class: 'body' },
+      m.attach ? el('div', { class: 'attach' }, m.attach.thumb ? el('img', { src: m.attach.thumb, alt: '' }) : null, el('span', {}, el('b', {}, m.attach.name), el('br'), el('small', {}, m.attach.kind))) : null,
+      m.content));
+    if (m.kind === 'room') return el('div', { class: 'msg bot' }, el('div', { class: 'av' }, '✦'), el('div', {},
+      el('div', { class: 'body', html: md(m.content) }), roomNode(m), m.meta ? el('div', { class: 'meta' }, m.meta) : null));
     return el('div', { class: 'msg bot' }, el('div', { class: 'av' }, '✦'), el('div', {},
       el('div', { class: 'body', html: md(m.content) }),
+      m.link ? el('a', { class: 'btn pill-ghost', href: m.link, target: '_blank', rel: 'noopener', style: 'margin-top:8px' }, 'Open the drawing ↗') : null,
       m.cited && m.cited.length ? el('div', { class: 'cites' }, m.cited.map((c) => el('span', { title: c.description }, c.article_no + ' · ' + c.name))) : null,
       m.meta ? el('div', { class: 'meta' }, m.meta) : null));
   }
@@ -513,7 +710,7 @@
     const box = document.getElementById('askbox');
     const q = (text || (box && box.value) || '').trim();
     if (!q || ui.askBusy) return;
-    const history = ui.thread.map((m) => ({ role: m.role, content: m.content }));
+    const history = ui.thread.map((m) => ({ role: m.role, content: m.content }));   // rendered rooms are sent as their text summary
     ui.thread.push({ role: 'user', content: q });
     ui.askBusy = true; render();
     try {
@@ -550,7 +747,11 @@
   }
   function buildingView() {
     const stage = el('div', { class: 'stage', id: 'stage3d', 'aria-label': '3D building model. Drag to rotate, scroll to zoom, right-drag to move.' });
-    const hint = el('div', { class: 'stage-hint', id: 'stage-hint' }, 'Scroll to zoom in and look inside · drag to rotate · right-drag to move');
+    const hint = el('div', { class: 'stage-hint', id: 'stage-hint' }, 'Click the building to step inside · scroll to see the pipes · drag to rotate');
+    const roomBar = el('div', { class: 'room-bar' },
+      el('button', { type: 'button', class: 'btn pill-outline', onclick: () => viewer3d && viewer3d.exitRoom() }, '‹ Back to building'),
+      el('span', { class: 'room-hover', id: 'room-hover' }, ''));
+    const panel = el('aside', { class: 'product-panel', id: 'product-panel', 'aria-live': 'polite' });
     const seg = (m, label) => el('button', { type: 'button', class: 'seg-btn' + (m === 'auto' ? ' on' : ''), 'data-mode': m, onclick: (e) => {
       if (!viewer3d) return;
       viewer3d.setMode(m);
@@ -566,8 +767,8 @@
     const card = (img, title, text) => tilt(el('figure', { class: 'vision-card' }, el('img', { src: img, alt: title, loading: 'lazy' }),
       el('figcaption', {}, el('b', {}, title), el('span', {}, text))));
     return el('div', {},
-      pageTitle('Building', 'See what a tender is made of. Zoom in to look inside the walls.'),
-      el('section', { class: 'stage-wrap' }, stage, hint,
+      pageTitle('Building', 'Click the building to step into a room and shop its fittings. Zoom in to see the pipes.'),
+      el('section', { class: 'stage-wrap', id: 'stage-wrap' }, stage, hint, roomBar, panel,
         el('div', { class: 'stage-top' }, el('div', { class: 'seg' }, seg('auto', 'Zoom to reveal'), seg('shell', 'Building'), seg('inside', 'Installations'))),
         legend,
         el('div', { class: 'stage-actions' },
@@ -582,6 +783,35 @@
         el('div', { class: 'chips-row' }, SYSTEM_LIST.filter((s) => s[3]).map(([, name, , q]) =>
           el('button', { type: 'button', class: 'chip-btn', onclick: () => go('sources', { catQ: q }) }, 'Find ' + name.toLowerCase() + ' articles')))));
   }
+  const ROOM = D.room || {};
+  function showProduct(key, panelEl) {
+    const panel = panelEl || document.getElementById('product-panel');
+    if (!panel) return;
+    const it = key && ROOM[key];
+    if (!it) { panel.classList.remove('open'); panel.replaceChildren(); return; }
+    const [main, ...similar] = it.products;
+    panel.replaceChildren(...[
+      el('button', { type: 'button', class: 'panel-close', 'aria-label': 'Close', onclick: () => showProduct(null, panel) }, '×'),
+      el('div', { class: 'eyebrow' }, it.label),
+      it.note ? el('p', { class: 'muted' }, it.note) : null,
+      main ? el('div', { class: 'prod-main' },
+        main.image ? el('img', { src: main.image, alt: main.name, loading: 'lazy', referrerpolicy: 'no-referrer' }) : null,
+        el('h3', {}, main.name),
+        el('p', { class: 'muted' }, main.short_description),
+        el('p', { class: 'muted' }, (main.brand ? main.brand + ' · ' : '') + 'Article ' + main.article_number, main.own_brand ? el('span', { class: 'own' }, ' · Ahlsell own brand') : null),
+        el('a', { class: 'btn pill-blue', href: main.url, target: '_blank', rel: 'noopener' }, 'Buy at ahlsell.se ↗'))
+        : (it.external || []).length ? el('div', { class: 'prod-main' }, (it.external || []).map((x) => el('div', { class: 'ext' },
+          el('span', { class: 'lineup-tag new' }, 'External shop · not Ahlsell'),
+          el('h3', {}, 'Similar ' + it.label.toLowerCase() + ' at ' + x.shop),
+          el('p', { class: 'muted' }, 'Search: "' + x.query + '"'),
+          el('a', { class: 'btn pill-outline', href: x.url, target: '_blank', rel: 'noopener' }, 'Find similar at ' + x.shop + ' ↗'))))
+        : el('p', {}, 'No matching Ahlsell article.'),
+      similar.length ? el('div', { class: 'prod-similar' }, el('div', { class: 'block-label' }, 'Similar products'),
+        similar.map((p) => el('a', { class: 'sim', href: p.url, target: '_blank', rel: 'noopener' },
+          p.image ? el('img', { src: p.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : el('span'),
+          el('span', {}, el('b', {}, p.name), el('br'), el('small', {}, p.short_description)), el('span', { class: 'go' }, '↗')))) : null].filter(Boolean));
+    panel.classList.add('open');
+  }
   function setPlay(playing) {
     const b = document.getElementById('play3d');
     if (b) { b.textContent = playing ? '❚❚' : '▶'; b.setAttribute('aria-label', playing ? 'Pause rotation' : 'Play rotation'); }
@@ -593,8 +823,16 @@
       if (!document.body.contains(stage)) return;
       viewer3d = m.mount(stage, { onChange: (s) => {
         if ('playing' in s) setPlay(s.playing);
-        if (s.reveal) { const h = document.getElementById('stage-hint'); if (h) h.textContent = s.reveal === 'inside' ? 'Inside the walls: tap a system below to isolate it · scroll out to see the building' : 'Scroll to zoom in and look inside · drag to rotate · right-drag to move'; }
-      } });
+        const h = document.getElementById('stage-hint');
+        if (s.reveal && h && viewer3d && viewer3d.view !== 'room') h.textContent = s.reveal === 'inside' ? 'Inside the walls: tap a system below to isolate it · scroll out to see the building' : 'Click the building to step inside · scroll to see the pipes · drag to rotate';
+        if (s.view) {
+          const wrap = document.getElementById('stage-wrap');
+          if (wrap) wrap.classList.toggle('in-room', s.view === 'room');
+          if (h) h.textContent = s.view === 'room' ? 'Click a fitting to see where to buy it · drag to look around · scroll to move closer' : 'Click the building to step inside · scroll to see the pipes · drag to rotate';
+          if (s.view !== 'room') showProduct(null);
+        }
+        if ('hover' in s) { const r = document.getElementById('room-hover'); if (r) r.textContent = s.hover && ROOM[s.hover] ? ROOM[s.hover].label : ''; }
+      }, onItem: (key) => showProduct(key) });
     }).catch((e) => { stage.replaceChildren(el('p', { class: 'muted', style: 'padding:40px;text-align:center' }, '3D view could not start: ' + e.message)); });
   }
 
@@ -617,7 +855,7 @@
     if (ui.tab === 'building') mountBuilding();
   }
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.tab === ui.tab) { if (ui.tab === 'review') ui.reviewing = false; if (ui.tab === 'blueprints') ui.bpProject = null; }
+    if (b.dataset.tab === ui.tab) { if (ui.tab === 'review') { ui.reviewing = false; ui.roomProject = null; ui.room = null; } if (ui.tab === 'blueprints') ui.bpProject = null; }
     go(b.dataset.tab);
   }));
   const navSearch = document.getElementById('nav-search');

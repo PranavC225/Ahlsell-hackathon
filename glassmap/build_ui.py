@@ -21,6 +21,8 @@ URL_PREFIX = "https://www.ahlsell.se/"
 IMG_PREFIX = "https://www.ahlsell.se/external-assets/"
 from glassmap.evaluate import SAME_TEXT, gold_by_id, line_correct, load, rescore, same_text_twins
 
+P4_DIR = ROOT / "project-4-health-centre"
+
 PROJECTS = {
     "p1": ("project-1-residential", "Residential, houses 2 and 10"),
     "p2": ("project-2-school", "Primary school F-6"),
@@ -154,11 +156,122 @@ def main(path):
                      "line_type": g["gold_line_type"], "note": g["specialist_note"], "failure": tax.get(o["id"])},
         })
     data = {"run": name, "metrics": metrics, "runs": runs_metrics, "taxonomy": tax_counts, "rows": rows,
-            "blueprints": blueprints(rows), "sources": sources_summary(cat, gold)}
+            "blueprints": blueprints(rows), "sources": sources_summary(cat, gold), "room": room_products(),
+            "rooms": rooms_data({r["id"]: {"gold": gold[r["id"]]["gold_articles"], "text": r["requirement_text"]} for r in rows})}
     (ROOT / "ui").mkdir(exist_ok=True)
     (ROOT / "ui" / "data.js").write_text("window.GLASS_DATA = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")
     n = write_catalog_js(cat)
     print("ui/data.js", len(rows), "rows from", name, "| ui/catalog.js", n, "articles")
+
+
+# Room items in the Building tab -> Ahlsell articles (first = suggested, rest = similar products). The 3D room
+# is modelled after these products. Furniture Ahlsell does not sell links to a clearly labelled external shop.
+ROOM_ITEMS = {
+    "curtain_rail": ("Curtain rail", "", ["191924", "191926", "110917"]),
+    "window_handle": ("Window handle", "", ["107866", "173369", "110295"]),
+    "shelf": ("Wall shelf", "", ["233934", "233937", "233935"]),
+    "shelf_bracket": ("Shelf bracket", "", ["102649", "102648", "102650"]),
+    "mirror": ("Mirror", "Hung with four mirror clamps.", ["226184", "307998", "110257"]),
+    "picture_hook": ("Picture hook", "What holds the framed picture on the wall.", ["173560", "147649", "173527"]),
+    "drawer_handle": ("Drawer handle", "", ["125502", "125503", "173391"]),
+    "door_handle": ("Door handle", "", ["102584", "122301", "102589"]),
+    "door_stop": ("Door stop", "", ["102911", "102912", "102913"]),
+    "hook_rail": ("Hook rail", "", ["214250", "214251", "232182"]),
+}
+EXTERNAL_ITEMS = {   # not in Ahlsell's range: search at another shop, labelled as external
+    "chair": ("Wooden chair", "trästol"),
+    "sofa": ("Sofa", "soffa vit"),
+    "rug": ("Rug", "matta beige"),
+    # items of the sample furniture plan in Ask's blueprint library
+    "armchair": ("Armchair", "fåtölj"),
+    "side_table": ("Side table", "sidobord"),
+    "coffee_table": ("Coffee table", "soffbord"),
+    "pouf": ("Pouf", "puff"),
+    "bench": ("Bench", "bänk"),
+    "floor_lamp": ("Floor lamp", "golvlampa"),
+    "table_lamp": ("Table lamp", "bordslampa"),
+    "media_console": ("Media console", "tv-bänk"),
+}
+
+
+def room_products() -> dict:
+    from urllib.parse import quote
+    by_no = {}
+    with open(PRODUCTS_FILE, encoding="utf-8") as f:
+        for line in f:
+            p = json.loads(line)
+            by_no[p["article_number"]] = p
+    out = {}
+    for key, (label, note, nos) in ROOM_ITEMS.items():
+        prods = []
+        for n in nos:
+            p = by_no.get(n)
+            if p:
+                prods.append({"article_number": n, "name": p["name"], "short_description": p.get("short_description") or "",
+                              "brand": p.get("brand") or "", "url": p.get("product_url"), "image": (p.get("images") or [None])[0],
+                              "own_brand": (p.get("brand") or "").lower() in ("a-collection", "basic")})
+        out[key] = {"label": label, "note": note, "products": prods}
+    for key, (label, query) in EXTERNAL_ITEMS.items():
+        out[key] = {"label": label, "note": "Ahlsell doesn't sell this. Similar items at another shop:", "products": [],
+                    "external": [{"shop": "IKEA", "query": query, "url": "https://www.ikea.com/se/sv/search/?q=" + quote(query)}]}
+    return out
+
+
+def rooms_data(rows_by_id: dict) -> dict:
+    """Per-room items and quantities (health centre), the room's position on the floor plans, and totals
+    across rooms next to the customer's own count and the specialist's quote."""
+    from glassmap.rooms import build as build_rooms
+    rooms = build_rooms()["p4"]
+    plans = {}
+    for r in rooms:
+        for pl in r["plans"]:
+            key = f"{pl['drawing']}#{pl['page']}"
+            if key not in plans:
+                plans[key] = {"drawing": pl["drawing"], "page": pl["page"], "name": Path(pl["drawing"]).stem,
+                              "img": render_page(pl["drawing"], pl["page"], 2200, "plan")}
+            pl["plan"] = key
+    # rooms whose number is not printed on any plan: show the plan most of their neighbours (same wing+floor) are on
+    by_prefix = collections.defaultdict(collections.Counter)
+    for r in rooms:
+        for pl in r["plans"]:
+            by_prefix[r["code"][:2]][pl["plan"]] += 1
+    for r in rooms:
+        if not r["plans"] and by_prefix.get(r["code"][:2]):
+            r["fallback_plan"] = by_prefix[r["code"][:2]].most_common(1)[0][0]
+    totals = collections.defaultdict(lambda: {"rooms": 0, "qty": 0, "assumed": 0})
+    for r in rooms:
+        for it in r["items"]:
+            if it["line_id"]:
+                t = totals[it["line_id"]]
+                t["rooms"] += 1; t["qty"] += it["qty"]; t["assumed"] += it["qty"] if it["assumed"] else 0
+    customer = {}
+    with open(P4_DIR / "customer-count.csv", encoding="utf-8") as f:
+        for c in csv.DictReader(f):
+            item = c["item"].lower()
+            key = next((f"p4-kl{n}" for n in range(1, 6) if f"kl{n}" in item), None) or \
+                ("p4-gardinskena" if "gardinsken" in item else "p4-vaggfaste-handdesinfektion" if "handdesinfektion" in item else None)
+            if key:
+                customer[key] = customer.get(key, 0) + int(float(c["count"]))
+    quoted = {}
+    quote = list(csv.DictReader(open(P4_DIR / "reference-quote.csv", encoding="utf-8")))
+    for lid in totals:
+        row = rows_by_id.get(lid)
+        golds = set((row or {}).get("gold", []))
+        n = 0
+        for q in quote:
+            ref = (q["drawing_ref"] or "").strip()
+            if ref.isdigit() or ref.rstrip("A").isdigit():       # typrum item numbers count other fittings too
+                continue
+            if (lid.startswith("p4-kl") and ref.upper() == lid[3:].upper()) or (q["article_no"] and q["article_no"] in golds):
+                n += float(q["quantity"] or 0)
+        quoted[lid] = n or None
+    short = {"p4-gardinskena": "Gardinskena (curtain rail)", "p4-vaggfaste-handdesinfektion": "Väggfäste för handdesinfektion",
+             "p4-skrivtavla": "Skrivtavla (whiteboard)", "p4-spegel-omkladning": "Spegel (mirror)",
+             **{f"p4-kl{n}": f"Kroklist KL{n} ({h} krokar)" for h, n in [(2, 1), (3, 2), (4, 3), (6, 4), (12, 5)]}}
+    total_rows = [{"line_id": k, "label": short.get(k, k), **v,
+                   "customer": customer.get(k), "quoted": quoted.get(k)} for k, v in sorted(totals.items())]
+    return {"p4": {"rooms": rooms, "plans": plans, "totals": total_rows,
+                   "source": "project-4-health-centre/rumsbeskrivning.pdf"}}
 
 
 def index_count() -> int:

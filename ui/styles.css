@@ -441,3 +441,104 @@ body.impact-mode .bottom-nav { background: #151b2e; } body.impact-mode .bottom-n
   .src-tree-arrows { display: none; }
   .src-tree-leaves { grid-template-columns: 1fr; margin-top: 18px; }
 }
+
+/* ---------- Building → room: back bar and product panel ---------- */
+.room-bar { position: absolute; left: 18px; top: 14px; display: none; gap: 10px; align-items: center; }
+.room-bar .btn { background: rgba(255,255,255,.9); backdrop-filter: blur(8px); }
+.room-hover { background: rgba(11,16,32,.82); color: #fff; border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.room-hover:empty { display: none; }
+.stage-wrap.in-room .room-bar { display: flex; }
+.stage-wrap.in-room .stage-top, .stage-wrap.in-room .stage-legend, .stage-wrap.in-room .stage-actions { display: none; }
+.product-panel { position: absolute; right: 18px; top: 18px; bottom: 18px; width: 340px; background: rgba(255,255,255,.94); backdrop-filter: blur(14px);
+  border-radius: 24px; box-shadow: 0 20px 50px rgba(11,16,32,.18); padding: 22px; overflow-y: auto; transform: translateX(120%); opacity: 0;
+  transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .25s; display: grid; align-content: start; gap: 10px; }
+.product-panel.open { transform: none; opacity: 1; }
+.panel-close { position: absolute; right: 14px; top: 10px; border: 0; background: transparent; font-size: 26px; color: var(--muted); }
+.prod-main { display: grid; gap: 6px; }
+.prod-main img { width: 100%; height: 190px; object-fit: contain; background: #fff; border-radius: 16px; }
+.prod-main h3 { margin: 6px 0 0; font-size: 1.25rem; letter-spacing: -.01em; }
+.prod-main p { margin: 0; }
+.prod-main .btn { justify-self: start; margin-top: 8px; text-decoration: none; }
+.prod-similar { border-top: 1px solid var(--border); padding-top: 12px; display: grid; gap: 8px; }
+.sim { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; align-items: center; text-decoration: none; color: var(--ink); padding: 6px; border-radius: 12px; }
+.sim:hover { background: var(--blue-tint); }
+.sim img { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 10px; }
+.sim small { color: var(--muted); }
+.sim .go { color: var(--blue); font-weight: 700; }
+@media (max-width: 980px) { .product-panel { left: 12px; right: 12px; width: auto; top: auto; max-height: 60%; } }
+.product-panel .ext { display: grid; gap: 6px; justify-items: start; }
+.product-panel .ext h3 { margin: 2px 0 0; }
+.product-panel .ext p { margin: 0 0 4px; }
+
+/* ---------- Review → project → rooms ---------- */
+.room-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin: 18px 0 8px; }
+.room-card { border: 0; background: #fff; border-radius: 20px; padding: 16px 18px; text-align: left; display: grid; gap: 4px; align-content: start;
+  box-shadow: var(--shadow); transition: transform .15s, box-shadow .15s; }
+.room-card:hover { transform: translateY(-3px); box-shadow: 0 16px 36px rgba(11,16,32,.12); }
+.room-code { font-size: 12px; font-weight: 700; letter-spacing: .08em; color: var(--blue); display: flex; justify-content: space-between; }
+.room-code .pin { color: var(--blue-2); }
+.room-name { font-size: 1.1rem; font-weight: 650; letter-spacing: -.01em; }
+.room-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.room-chips .chip { font-size: 11px; padding: 3px 8px; background: var(--bg); }
+.room-chips .chip.mapped { background: var(--blue-tint); color: var(--blue); }
+.flag { color: #c2410c; font-size: 12px; font-weight: 700; }
+.room-head { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin: 6px 0 18px; }
+.room-title { font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 700; letter-spacing: -.04em; margin: 0; line-height: 1.05; }
+.room-layout { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
+.room-items { display: grid; gap: 10px; }
+.room-item { display: grid; grid-template-columns: 76px 1fr auto; gap: 14px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 16px; }
+.room-item .chip { margin-top: 4px; }
+.qty { display: grid; justify-items: center; background: var(--navy); color: #fff; border-radius: 16px; padding: 8px 4px; }
+.qty b { font-size: 1.7rem; line-height: 1; color: var(--lime); }
+.qty small { font-size: 11px; color: #c9cfdf; }
+.qty.assumed { background: var(--bg); color: var(--ink); } .qty.assumed b { color: var(--ink); } .qty.assumed small { color: var(--muted); }
+.plan-card { display: grid; gap: 10px; position: sticky; top: 60px; }
+.plan-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.plan-wrap { position: relative; }
+.plan-viewport { position: relative; height: min(62vh, 560px); overflow: hidden; border-radius: 16px; background: #fff; cursor: grab; touch-action: none; border: 1px solid var(--border); }
+.plan-viewport.dragging { cursor: grabbing; }
+.plan-inner { position: absolute; left: 0; top: 0; width: 100%; transform-origin: 0 0; transition: transform .05s linear; }
+.plan-inner img { width: 100%; display: block; user-select: none; pointer-events: none; }
+.plan-marker { position: absolute; width: 0; height: 0; transform-origin: center; }
+.plan-marker::before, .plan-marker::after { content: ""; position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; border-radius: 50%; }
+.plan-marker::before { background: rgba(61, 90, 254, .22); border: 3px solid var(--blue); }
+.plan-marker::after { border: 3px solid var(--blue); animation: ping 1.6s ease-out infinite; }
+.plan-marker span { position: absolute; left: 32px; top: -14px; background: var(--navy); color: #fff; font-weight: 700; font-size: 13px; padding: 4px 10px; border-radius: 999px; white-space: nowrap; }
+@keyframes ping { 0% { transform: scale(.8); opacity: .9; } 100% { transform: scale(2.2); opacity: 0; } }
+.plan-tools { position: absolute; right: 12px; bottom: 12px; display: grid; gap: 6px; }
+.plan-tools button { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--border); background: rgba(255,255,255,.92); font-size: 18px; font-weight: 700; }
+.plan-tools button:hover { border-color: var(--blue); color: var(--blue); }
+@media (max-width: 980px) { .room-layout { grid-template-columns: 1fr; } .plan-card { position: static; } .room-item { grid-template-columns: 64px 1fr; } .room-item > .btn { grid-column: 2; justify-self: start; } }
+
+/* ---------- Ask: + menu, blueprint library, rendered rooms ---------- */
+.plus-wrap { position: relative; }
+.plus-menu { position: absolute; left: 0; bottom: 52px; width: 300px; background: #1b2133; border: 1px solid #2a3248; border-radius: 18px; padding: 6px; box-shadow: 0 20px 50px rgba(0,0,0,.45); z-index: 15; display: grid; }
+.plus-menu button { text-align: left; border: 0; background: transparent; color: #f2f4fb; border-radius: 12px; padding: 10px 12px; display: grid; gap: 2px; }
+.plus-menu button:hover { background: #2a3248; }
+.plus-menu small { color: #9aa3ba; }
+.lib-overlay { position: fixed; inset: 0; background: rgba(5, 8, 18, .55); backdrop-filter: blur(6px); z-index: 40; display: grid; place-items: center; padding: 20px; }
+.lib-sheet { width: min(980px, 100%); max-height: 86vh; overflow: hidden; display: grid; grid-template-rows: auto auto auto 1fr; gap: 10px; background: #f5f5f7; color: var(--ink);
+  border-radius: 28px; padding: 26px 28px; box-shadow: 0 40px 100px rgba(0,0,0,.45); position: relative; }
+.lib-head { display: flex; justify-content: space-between; align-items: center; }
+.lib-head h2 { margin: 0; font-size: 2rem; letter-spacing: -.03em; }
+.lib-head .panel-close { position: static; }
+.lib-body { overflow-y: auto; padding-right: 4px; }
+.lib-body h3 { margin: 14px 0 8px; font-size: 1rem; color: var(--muted); }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.lib-item { border: 0; background: #fff; border-radius: 18px; padding: 12px; display: grid; gap: 4px; text-align: left; transition: transform .15s, box-shadow .15s; }
+.lib-item:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(11,16,32,.14); }
+.lib-item b { font-size: 14px; overflow-wrap: anywhere; } .lib-item small { color: var(--muted); }
+.lib-thumb { height: 110px; display: grid; place-items: center; }
+.lib-thumb img { max-width: 100%; max-height: 110px; object-fit: contain; border-radius: 4px; box-shadow: 0 4px 12px rgba(11,16,32,.12); background: #fff; }
+.attach { display: flex; gap: 10px; align-items: center; background: #222a40; border-radius: 12px; padding: 6px 10px 6px 6px; margin-bottom: 8px; }
+.attach img { width: 54px; height: 54px; object-fit: contain; background: #fff; border-radius: 8px; }
+.attach small { color: #9aa3ba; }
+.ask-room { position: relative; margin-top: 12px; border-radius: 22px; overflow: hidden; background: #f2f2f4; }
+.ask-room-stage { width: 100%; height: min(62vh, 560px); cursor: grab; touch-action: none; }
+.ask-room-stage canvas { display: block; }
+.ask-room-hint { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); background: rgba(255,255,255,.88); color: var(--muted); border-radius: 999px; padding: 6px 14px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+.ask-room .room-hover { position: absolute; left: 14px; top: 14px; }
+.ask-room-tools { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 8px; }
+.ask-room-tools .btn { background: rgba(255,255,255,.92); color: var(--ink); text-decoration: none; }
+.ask-room .product-panel { color: var(--ink); top: 14px; bottom: 14px; right: 14px; }
+.ask .thread { padding-bottom: 170px; }   /* keep the last reply (e.g. a rendered room) clear of the sticky composer */
