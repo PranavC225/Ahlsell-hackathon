@@ -1,5 +1,5 @@
 /* Glass catalog-mapping desk: Review · Blueprints · Sources · Ask · Building (3D).
-   Data: window.GLASS_DATA (ui/data.js), window.GLASS_CATALOG (ui/catalog.js).
+   Data: window.GLASS_DATA (ui/data.js); window.GLASS_CATALOG (ui/catalog.js) is fetched on demand by the Sources tab.
    Reviewer decisions live in memory only: a reload returns every line to its default state.
    Ask posts to /api/ask (python -m glassmap.app_server). */
 (function () {
@@ -359,8 +359,27 @@
   const usedIn = {};
   D.rows.forEach((r) => r.candidates.forEach((c) => { (usedIn[c.article_no] = usedIn[c.article_no] || []).includes(r.id) || usedIn[c.article_no].push(r.id); }));
   const n = (x) => (x == null ? '–' : Number(x).toLocaleString('sv-SE'));
-  const PFX = window.GLASS_CATALOG_PREFIX || { url: '', img: '' };
+  let PFX = { url: '', img: '' };
   const full = (s, pre) => (!s ? '' : /^https?:/.test(s) ? s : pre + s);
+  // ui/catalog.js holds tens of thousands of rows: fetched on first use, then indexed once (lowercase haystack per row).
+  let CAT = null, CAT_HAY = null, catLoading = null;
+  function loadCatalog() {
+    if (CAT) return Promise.resolve(CAT);
+    if (catLoading) return catLoading;
+    catLoading = new Promise((resolve, reject) => {
+      const sc = document.createElement('script');
+      sc.src = 'catalog.js'; sc.async = true;
+      sc.onload = () => {
+        CAT = window.GLASS_CATALOG || [];
+        PFX = window.GLASS_CATALOG_PREFIX || PFX;
+        CAT_HAY = CAT.map((a) => (a[0] + ' ' + a[1] + ' ' + a[2] + ' ' + (a[6] || '') + ' ' + (a[7] || '') + ' ' + (a[8] || '') + ' ' + (a[9] || '')).toLowerCase());
+        resolve(CAT);
+      };
+      sc.onerror = () => { catLoading = null; reject(new Error('catalog.js failed to load')); };
+      document.head.append(sc);
+    });
+    return catLoading;
+  }
   // One box on top (the union we search) fed by the source boxes below it, arrows pointing up into it.
   function srcTree(top, leaves) {
     const k = leaves.length, W = 1000, H = 110;
@@ -392,8 +411,8 @@
           oninput: (e) => { ui.catQ = e.target.value; renderCatalog(); } })),
       el('div', { class: 'chips-row' },
         el('button', { type: 'button', class: 'chip-btn' + (ui.catOwn ? ' on' : ''), onclick: () => { ui.catOwn = !ui.catOwn; render(); } }, 'Ahlsell own brand only'),
-        P ? el('button', { type: 'button', class: 'chip-btn' + (ui.catSrc === 'p' ? ' on' : ''), title: 'Only articles in Ahlsell\'s ' + P.date + ' export (with brand, E/RSK, ETIM, pictures)',
-          onclick: () => { ui.catSrc = ui.catSrc === 'p' ? 'all' : 'p'; render(); } }, 'In Ahlsell\'s export') : null),
+        P ? el('button', { type: 'button', class: 'chip-btn' + (ui.catSrc === 'p' ? ' on' : ''), title: 'Only articles in Ahlsell\'s ' + P.date + ' exports (with brand, E/RSK, ETIM, pictures)',
+          onclick: () => { ui.catSrc = ui.catSrc === 'p' ? 'all' : 'p'; render(); } }, 'In Ahlsell\'s exports') : null),
       P && P.top_brands ? el('div', { class: 'chips-row brands' }, el('span', { class: 'muted brands-label' }, 'Brand'),
         P.top_brands.slice(0, 10).map(([b, k]) => el('button', { type: 'button', class: 'chip-btn' + (ui.catBrand === b ? ' on' : ''), title: n(k) + ' articles',
           onclick: () => { ui.catBrand = ui.catBrand === b ? '' : b; render(); scrollRes(); } }, b))) : null,
@@ -401,11 +420,11 @@
       band2('What we search in.',
         srcTree(
           card('db', n(S.catalog_total), 'Articles we search', 'The three sources below combined. It holds ' + S.quoted_coverage + ' of the articles specialists actually quoted.', 'dark'),
-          [P ? card('tag', n(P.articles), 'Ahlsell product export', 'Hardware and fittings (beslag och inredning), exported ' + P.date + '. Brand, E-nummer, RSK-nummer, ETIM features, measures, pictures and links to ahlsell.se.', 'new') : null,
-           card('cloud', n(S.index_docs), 'Shared search index', 'The hackathon\'s Azure AI Search index: the same export plus special-order articles from the quotes. Brand, E-nummer and RSK-nummer are searchable there too.'),
+          [P ? card('tag', n(P.articles), 'Ahlsell product exports', (P.files && P.files.length ? P.files.map((f) => f.label + ' (' + n(f.articles) + ')').join(' · ') : P.category) + '. Exported ' + P.date + ' with brand, E-nummer, RSK-nummer, ETIM features, measures, pictures and links to ahlsell.se.', 'new') : null,
+           card('cloud', n(S.index_docs), 'Shared search index', 'The hackathon\'s Azure AI Search index: the same exports plus special-order articles from the quotes. Brand, E-nummer and RSK-nummer are searchable there too.'),
            card('list', n(S.artikellista), 'Article list', 'From a real packing protocol: a broad slice of Ahlsell\'s range' + (P ? ', ' + n(P.overlap_artikellista) + ' of them also in the export' : '') + '.')].filter(Boolean)),
         el('div', { class: 'steps' },
-          P ? step('hand', 'One category, not Ahlsell\'s whole catalogue. An article you cannot find here may still exist: soap and paper dispensers, for example, are outside the export.') : null,
+          P ? step('hand', 'Still not Ahlsell\'s whole catalogue. An article you cannot find here may still exist: soap and paper dispensers, for example, are outside the exports.') : null,
           P ? step('tag', n(P.brands) + ' brands. ' + n(P.e_number) + ' articles carry an E-nummer and ' + n(P.rsk_number) + ' an RSK-nummer; ' + n(P.etim_features) + ' have ETIM features and ' + n(P.images) + ' a picture.') : null,
           step('tag', n(S.own_brand) + ' articles are Ahlsell own brand (A-Collection or Basic). We suggest them when another brand is named.'),
           S.etim_classes ? step('sparkle', 'Each line is also sorted into a standard product class (ETIM, ' + n(S.etim_classes) + ' classes).') : null,
@@ -414,16 +433,21 @@
   function renderCatalog() {
     const box = document.getElementById('catres');
     if (!box) return;
-    const C = window.GLASS_CATALOG || [];
     const toks = ui.catQ.toLowerCase().split(/\s+/).filter(Boolean);
     const brand = (ui.catBrand || '').toLowerCase();
     if (!toks.length && !ui.catOwn && !brand && ui.catSrc === 'all') { box.replaceChildren(); return; }
+    if (!CAT) {
+      box.replaceChildren(el('div', { class: 'card results' }, el('p', { class: 'muted' }, 'Loading the catalog…')));
+      loadCatalog().then(() => renderCatalog(), () => box.replaceChildren(el('div', { class: 'card results' }, el('p', { class: 'muted' }, 'The catalog could not be loaded. Reload the page.'))));
+      return;
+    }
     const hits = [];
-    for (const a of C) {
+    for (let i = 0; i < CAT.length; i++) {
+      const a = CAT[i];
       if (ui.catOwn && !a[4]) continue;
       if (ui.catSrc === 'p' && !a[12]) continue;
       if (brand && (a[6] || '').toLowerCase() !== brand) continue;
-      const t = (a[0] + ' ' + a[1] + ' ' + a[2] + ' ' + (a[6] || '') + ' ' + (a[7] || '') + ' ' + (a[8] || '') + ' ' + (a[9] || '')).toLowerCase();
+      const t = CAT_HAY[i];
       if (toks.every((k) => t.includes(k))) hits.push(a);
       if (hits.length >= 60) break;
     }
@@ -589,7 +613,7 @@
     });
     $view.replaceChildren(VIEWS[ui.tab]());
     if (ui.tab === 'review' && ui.reviewing) { renderList(); renderDetail(); }
-    if (ui.tab === 'sources') renderCatalog();
+    if (ui.tab === 'sources') { loadCatalog().catch(() => {}); renderCatalog(); }
     if (ui.tab === 'building') mountBuilding();
   }
   document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {

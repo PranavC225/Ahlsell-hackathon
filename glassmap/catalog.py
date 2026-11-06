@@ -3,9 +3,11 @@
 * `AzureSearch`: Entra bearer token (DefaultAzureCredential / az login), cached responses.
   The shared index `articles` holds only 41 documents and no vector field (S0).
 * `LocalCatalog`: ARTIKELLISTA (7,831 articles from the school's packing protocol) union the
-  index docs union Ahlsell's product export for hardware and fittings (`data/catalog/products/`,
-  6,686 articles with brand, E-nummer, RSK-nummer, ETIM features, measures and links; see its
-  README). Keyword search = char n-gram TF-IDF (handles Swedish compounds such as
+  index docs union Ahlsell's product exports in `data/catalog/products/` (every `*.jsonl` and
+  `*.jsonl.gz` there: construction incl. hardware and fittings, and bathroom/kitchen plumbing;
+  brand, E-nummer, RSK-nummer, ETIM features, measures and links; see its README). The exports
+  are not in git: `az storage blob download-batch --account-name ahlhandout -s handout
+  -d data/catalog --pattern 'products/*' --auth-mode login`. Keyword search = char n-gram TF-IDF (handles Swedish compounds such as
   TOALETTPAPPERSHÅLLARE vs "toapappershållare") plus exact token/number hits (article, E, RSK,
   GTIN, brand); semantic search = text-embedding-3-large over "name | description", computed
   once and cached.
@@ -27,7 +29,29 @@ from glassmap.config import CACHE, DATA, EMBED_MODEL
 
 OWN_BRAND_RE = re.compile(r"A-COLLECTION|A-COLL\b|\bBASIC\b|A-COLL\.", re.I)
 OWN_BRANDS = {"a-collection", "basic"}
-PRODUCTS_FILE = DATA / "catalog" / "products" / "ahlsell-se-c60-products-2026-11-03.jsonl"
+PRODUCTS_DIR = DATA / "catalog" / "products"
+# Export file code -> what Ahlsell says it covers (products/README.md); anything else shows its file name.
+PRODUCT_FILE_LABELS = {"c": "Construction: hardware and fittings, steel, timber, plasterboard, doors",
+                       "c60": "Hardware and fittings (beslag och inredning)",
+                       "p05": "Bathroom and kitchen plumbing (VVS)"}
+
+
+def product_files() -> list:
+    """Ahlsell export files present locally, oldest/smallest code first (later files win on duplicates)."""
+    if not PRODUCTS_DIR.exists():
+        return []
+    return sorted([p for p in PRODUCTS_DIR.iterdir() if p.name.endswith((".jsonl", ".jsonl.gz"))], key=lambda p: p.name)
+
+
+def product_file_code(path) -> str:
+    """ahlsell-se-<code>-products-<date>.jsonl[.gz] -> <code>."""
+    m = re.match(r"ahlsell-se-(.+?)-products-", path.name)
+    return m.group(1) if m else path.name
+
+
+def product_file_date(path) -> str:
+    m = re.search(r"(\d{4}-\d{2}-\d{2})", path.name)
+    return m.group(1) if m else ""
 
 
 def is_own_brand(doc: dict) -> bool:
@@ -36,12 +60,21 @@ def is_own_brand(doc: dict) -> bool:
     return bool(OWN_BRAND_RE.search(f"{doc.get('name', '')} {doc.get('description', '')}"))
 
 
-def load_products(path=PRODUCTS_FILE) -> list[dict]:
-    """Ahlsell's own export (one category: hardware and fittings). One dict per line; [] if absent."""
-    if not path.exists():
-        return []
-    with open(path, encoding="utf-8") as f:
-        return [json.loads(line) for line in f if line.strip()]
+def load_products(files=None) -> list[dict]:
+    """Ahlsell's own exports, every file in data/catalog/products/ (gzipped or not), one dict per article.
+    Duplicates across files keep the last file's record; each record carries `_file` (the export code)."""
+    import gzip
+    by_no: dict[str, dict] = {}
+    for path in (files if files is not None else product_files()):
+        opener = gzip.open if path.name.endswith(".gz") else open
+        code = product_file_code(path)
+        with opener(path, "rt", encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    rec = json.loads(line)
+                    rec["_file"] = code
+                    by_no[rec["article_number"]] = rec
+    return list(by_no.values())
 
 
 def product_fields(p: dict) -> dict:
@@ -52,7 +85,8 @@ def product_fields(p: dict) -> dict:
             "product_url": p.get("product_url") or "", "image": (p.get("images") or [""])[0],
             "etim_features": etim.get("features") or [], "attributes": p.get("attributes") or [],
             "measures": p.get("measures") or {}, "pack_sizes": p.get("pack_sizes") or [],
-            "industry_numbers": p.get("industry_numbers") or [], "unspsc": p.get("unspsc") or ""}
+            "industry_numbers": p.get("industry_numbers") or [], "unspsc": p.get("unspsc") or "",
+            "export": p.get("_file", "")}
 
 
 def doc_text(doc: dict) -> str:

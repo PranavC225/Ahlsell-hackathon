@@ -13,10 +13,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from glassmap.catalog import PRODUCTS_FILE, local
+from glassmap.catalog import PRODUCT_FILE_LABELS, local, product_file_code, product_file_date, product_files
 from glassmap.config import OUT, ROOT
 
-INDEX_DOCS_FALLBACK = 6708   # announced 2026-11-03: the export's 6,686 articles + 22 special-order articles
+INDEX_DOCS_FALLBACK = 43167  # announced 2026-11-03 (second export): 43,144 articles + 23 index-only articles
 URL_PREFIX = "https://www.ahlsell.se/"
 IMG_PREFIX = "https://www.ahlsell.se/external-assets/"
 from glassmap.evaluate import SAME_TEXT, gold_by_id, line_correct, load, rescore, same_text_twins
@@ -190,11 +190,14 @@ def sources_summary(cat, gold) -> dict:
     if prods:
         brands = collections.Counter((p.get("brand") or "").strip() for p in prods.values())
         brands.pop("", None)
-        date = PRODUCTS_FILE.stem.rsplit("-", 3)[-3:]
+        files = product_files()
+        per_file = collections.Counter(p.get("_file", "") for p in prods.values())
         out["products"] = {
-            "articles": len(prods), "date": "-".join(date), "file": str(PRODUCTS_FILE.relative_to(ROOT)),
-            "readme": str(PRODUCTS_FILE.with_name("README.md").relative_to(ROOT)),
-            "category": "Beslag och inredning (hardware and fittings)",
+            "articles": len(prods), "date": max((product_file_date(f) for f in files), default=""),
+            "files": [{"file": f.name, "code": product_file_code(f), "label": PRODUCT_FILE_LABELS.get(product_file_code(f), f.name),
+                       "articles": per_file.get(product_file_code(f), 0)} for f in files],
+            "readme": "data/catalog/products/README.md",
+            "category": "; ".join(PRODUCT_FILE_LABELS.get(product_file_code(f), f.name) for f in files),
             "brands": len(brands), "top_brands": brands.most_common(12),
             "e_number": sum(1 for p in prods.values() if p.get("e_number")),
             "rsk_number": sum(1 for p in prods.values() if p.get("rsk_number")),

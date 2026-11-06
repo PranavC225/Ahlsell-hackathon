@@ -42,12 +42,16 @@ Tabs:
   returns every line to its default state. "Accept all ready lines"; "Export decisions (CSV)" downloads the
   lines acted on (decision, article, source, confidence, time) as a local file.
 - **Blueprints**: every project PDF, its type and page count, the lines read from it; opens the PDF.
-- **Sources**: Ahlsell's product export for hardware and fittings (`data/catalog/products/`, 6,686 articles,
-  exported 2026-11-03: brand, E-nummer, RSK-nummer, ETIM features, measures, pictures, links; field guide in its
-  README), the shared AI Search index (6,708 = the export + special-order articles), ARTIKELLISTA (7,831) and
-  their union (9,702). The catalog search matches name, description, brand, article, E- and RSK-nummer and
-  category, with brand chips, an "In Ahlsell's export" filter, product pictures and links to ahlsell.se.
-  The export is one category, not Ahlsell's whole catalogue: an article you cannot find may still exist.
+- **Sources**: Ahlsell's product exports in `data/catalog/products/` (two gzipped JSONL files from 2026-11-03:
+  construction incl. hardware and fittings, 13,195 articles, and bathroom/kitchen plumbing, 29,926 articles; brand,
+  E-nummer, RSK-nummer, ETIM features, measures, pictures, links; field guide in the folder's README), the shared
+  AI Search index (the same exports plus 23 index-only articles), ARTIKELLISTA (7,831) and their union (46,136).
+  The catalog search matches name, description, brand, article, E- and RSK-nummer and category, with brand chips,
+  an "In Ahlsell's exports" filter, product pictures and links to ahlsell.se. `ui/catalog.js` is large, so the
+  Sources tab fetches it on first use. The exports are not Ahlsell's whole catalogue: an article you cannot find
+  may still exist. The export files are not in git; fetch them with
+  `az storage blob download-batch --account-name ahlhandout -s handout -d data/catalog --pattern 'products/*' --auth-mode login`
+  and run `python3 -m glassmap.build_ui --refresh-catalog`.
 - **Ask**: a chatbot grounded in the selected line, a catalog search for the question and the run's
   evaluation summary (`POST /api/ask`, gpt-5.4-mini by default; cached, cost logged in `out/costs.jsonl`).
 - **Building** (replaces Impact): an interactive 3D model (three.js, vendored in `ui/vendor/three/`, MIT).

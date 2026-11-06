@@ -13,3 +13,6 @@ out/run_*.jsonl
 data/catalog/cache/
 data/etim/bsdd_cache.sqlite
 data/etim/class_emb.npy
+# Ahlsell product exports: download, do not commit (data/catalog/products/README.md has the command)
+data/catalog/products/*.jsonl
+data/catalog/products/*.jsonl.gz
