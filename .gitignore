@@ -16,3 +16,23 @@ data/etim/class_emb.npy
 # Ahlsell product exports: download, do not commit (data/catalog/products/README.md has the command)
 data/catalog/products/*.jsonl
 data/catalog/products/*.jsonl.gz
+
+# Organiser data (hackathon use only): never commit to this public copy
+project-*/
+case/
+results/
+out/
+data/catalog/
+data/catalog.json
+data/packages/
+data/gold/
+data/synthetic/
+ui/catalog.js
+ui/data.js
+ui/img/plan/
+ui/img/page/
+ui/img/doc/
+ui/img/building/
+*.pdf
+*.xlsx
+*.zip
